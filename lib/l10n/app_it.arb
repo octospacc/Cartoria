@@ -589,5 +589,12 @@
   "postAdvancedErrQuotedNotFound": "Post citato non trovato",
   "postAdvancedErrQuotedSpaceMissing": "L'ID dello spazio citato richiede un ID del post citato",
   "postAdvancedErrQuotedSpaceNotFound": "Spazio citato non trovato",
-  "postAdvancedSaved": "Campi avanzati aggiornati"
+  "postAdvancedSaved": "Campi avanzati aggiornati",
+
+  "richEditorHeading": "Titolo",
+  "richEditorNumberedList": "Elenco numerato",
+  "richEditorBulletList": "Elenco puntato",
+  "richEditorChecklist": "Checklist",
+  "richEditorTextColor": "Colore del testo",
+  "richEditorBackgroundColor": "Colore di sfondo"
 }

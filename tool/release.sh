@@ -15,6 +15,7 @@ build_apk()     { flutter_build apk --release --split-per-abi; }
 build_aab()     { flutter_build appbundle --release; }
 build_macos()   { flutter_build macos --release; }
 build_ios()     { flutter_build ios --release; }
+build_ipa()     { flutter_build ipa --release; }
 build_windows() { flutter_build windows --release; }
 build_linux()   { flutter_build linux --release; }
 
@@ -25,6 +26,7 @@ build_all() {
     Darwin)
       build_macos
       build_ios
+      build_ipa
       ;;
     Linux)
       build_linux
@@ -51,11 +53,12 @@ case "$cmd" in
   aab)     build_aab ;;
   macos)   build_macos ;;
   ios)     build_ios ;;
+  ipa)     build_ipa ;;
   windows) build_windows ;;
   linux)   build_linux ;;
   all)     build_all ;;
   *)
-    echo "Usage: $0 {web|apk|aab|macos|ios|windows|linux|all|clean}"
+    echo "Usage: $0 {web|apk|aab|macos|ios|ipa|windows|linux|all|clean}"
     exit 1
     ;;
 esac

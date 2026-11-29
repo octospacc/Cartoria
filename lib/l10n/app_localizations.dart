@@ -3391,6 +3391,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Advanced fields updated'**
   String get postAdvancedSaved;
+
+  /// No description provided for @richEditorHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Heading'**
+  String get richEditorHeading;
+
+  /// No description provided for @richEditorNumberedList.
+  ///
+  /// In en, this message translates to:
+  /// **'Numbered list'**
+  String get richEditorNumberedList;
+
+  /// No description provided for @richEditorBulletList.
+  ///
+  /// In en, this message translates to:
+  /// **'Bullet list'**
+  String get richEditorBulletList;
+
+  /// No description provided for @richEditorChecklist.
+  ///
+  /// In en, this message translates to:
+  /// **'Checklist'**
+  String get richEditorChecklist;
+
+  /// No description provided for @richEditorTextColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Text color'**
+  String get richEditorTextColor;
+
+  /// No description provided for @richEditorBackgroundColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Background color'**
+  String get richEditorBackgroundColor;
 }
 
 class _AppLocalizationsDelegate

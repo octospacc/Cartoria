@@ -27,6 +27,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
   late TextEditingController _url;
   late TextEditingController _title;
   late TextEditingController _description;
+  late final TextEditingController _imageUrl;
   late List<String> _fileIds;
   String? _thumbnail;
   bool _fetching = false;
@@ -115,6 +116,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
     _url = TextEditingController(text: existing?.url ?? '');
     _title = TextEditingController(text: existing?.title ?? '');
     _description = TextEditingController(text: existing?.description ?? '');
+    _imageUrl = TextEditingController(text: existing?.thumbnail ?? '');
     _fileIds = existing != null ? List.of(existing.fileIds) : [];
     _thumbnail = existing?.thumbnail;
     _postDateTime = null;
@@ -146,6 +148,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
     _url.dispose();
     _title.dispose();
     _description.dispose();
+    _imageUrl.dispose();
     super.dispose();
   }
 
@@ -236,7 +239,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
         title: _kind == PostKind.bookmark ? _title.text.trim() : null,
         description:
             _kind == PostKind.bookmark ? _description.text.trim() : null,
-        thumbnail: _kind == PostKind.bookmark ? _thumbnail : null,
+        thumbnail: _kind == PostKind.bookmark ? (_imageUrl.text.trim().isEmpty ? null : _imageUrl.text.trim()) : null,
         fileIds: List.of(_fileIds),
         createdAt: widget.editing == null ? _postDateTime : null,
         quotedPostId: widget.editing == null ? widget.quoting?.id : null,
@@ -350,6 +353,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
         _title.text = draft.title ?? '';
         _description.text = draft.description ?? '';
         _thumbnail = draft.thumbnail;
+        _imageUrl.text = draft.thumbnail ?? '';
         _fileIds
           ..clear()
           ..addAll(draft.fileIds);
@@ -380,6 +384,7 @@ class _ComposerSheetState extends State<ComposerSheet> {
           _title.text = post.title ?? '';
           _description.text = post.description ?? '';
           _thumbnail = post.thumbnail;
+          _imageUrl.text = post.thumbnail ?? '';
           _fileIds
             ..clear()
             ..addAll(post.fileIds);
@@ -720,6 +725,14 @@ class _ComposerSheetState extends State<ComposerSheet> {
                   contextMenuBuilder: spellCheckContextMenuBuilder,
                   decoration: InputDecoration(
                     labelText: l.composerDescriptionLabel,
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _imageUrl,
+                  decoration: InputDecoration(
+                    labelText: 'Image URL', // or use l10n
                     border: const OutlineInputBorder(),
                   ),
                 ),

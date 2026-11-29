@@ -1,0 +1,21 @@
+name: Build static site
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: vault
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tool/static_site.py vault site
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./site

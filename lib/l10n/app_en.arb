@@ -1038,5 +1038,12 @@
   "postAdvancedErrQuotedNotFound": "Quoted post not found",
   "postAdvancedErrQuotedSpaceMissing": "Quoted space ID requires a quoted post ID",
   "postAdvancedErrQuotedSpaceNotFound": "Quoted space not found",
-  "postAdvancedSaved": "Advanced fields updated"
+  "postAdvancedSaved": "Advanced fields updated",
+
+  "richEditorHeading": "Heading",
+  "richEditorNumberedList": "Numbered list",
+  "richEditorBulletList": "Bullet list",
+  "richEditorChecklist": "Checklist",
+  "richEditorTextColor": "Text color",
+  "richEditorBackgroundColor": "Background color"
 }

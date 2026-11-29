@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../data/models.dart';
 import '../../data/store.dart';
 import '../../l10n/l10n.dart';
+import '../../util/advanced_fields_validation.dart';
+import '../../util/post_serialization.dart';
 
 Future<Post?> showAdvancedFieldsDialog(
   BuildContext context,
@@ -38,6 +40,8 @@ class _AdvancedFieldsDialogState extends State<_AdvancedFieldsDialog> {
   late final TextEditingController _parent;
   late final TextEditingController _quoted;
   late final TextEditingController _quotedSpace;
+  late DateTime _createdAt;
+  late final TextEditingController _createdLabel;
   String? _error;
   bool _saving = false;
 
@@ -48,6 +52,8 @@ class _AdvancedFieldsDialogState extends State<_AdvancedFieldsDialog> {
     _quoted = TextEditingController(text: widget.post.quotedPostId ?? '');
     _quotedSpace =
         TextEditingController(text: widget.post.quotedSpaceId ?? '');
+    _createdAt = widget.post.createdAt;
+    _createdLabel = TextEditingController(text: formatPostDate(_createdAt));
   }
 
   @override
@@ -55,53 +61,40 @@ class _AdvancedFieldsDialogState extends State<_AdvancedFieldsDialog> {
     _parent.dispose();
     _quoted.dispose();
     _quotedSpace.dispose();
+    _createdLabel.dispose();
     super.dispose();
   }
 
   String? _validate() {
     final l = context.l10n;
-    final parentId = _parent.text.trim();
-    final quotedId = _quoted.text.trim();
-    final quotedSpaceId = _quotedSpace.text.trim();
-
-    if (parentId.isNotEmpty) {
-      if (parentId == widget.post.id) return l.postAdvancedErrParentSelf;
-      final parent = widget.store.findPost(parentId);
-      if (parent == null) return l.postAdvancedErrParentNotFound;
-      if (widget.store.spaceIdForPost(parentId) != widget.space.id) {
+    final err = validateAdvancedFields(
+      postId: widget.post.id,
+      spaceId: widget.space.id,
+      parentId: _parent.text.trim(),
+      quotedPostId: _quoted.text.trim(),
+      quotedSpaceId: _quotedSpace.text.trim(),
+      findPost: widget.store.findPost,
+      spaceOfPost: widget.store.spaceIdForPost,
+      spaceExists: (id) => widget.store.spaceById(id) != null,
+    );
+    switch (err) {
+      case null:
+        return null;
+      case AdvancedFieldError.parentSelf:
+        return l.postAdvancedErrParentSelf;
+      case AdvancedFieldError.parentNotFound:
+        return l.postAdvancedErrParentNotFound;
+      case AdvancedFieldError.parentWrongSpace:
         return l.postAdvancedErrParentWrongSpace;
-      }
-      // Cycle detection: walk up from the proposed parent; must not reach
-      // this post.
-      final visited = <String>{};
-      String? cur = parentId;
-      while (cur != null && visited.add(cur)) {
-        if (cur == widget.post.id) {
-          return l.postAdvancedErrParentCycle;
-        }
-        cur = widget.store.findPost(cur)?.parentId;
-      }
-    }
-
-    if (quotedSpaceId.isNotEmpty && quotedId.isEmpty) {
-      return l.postAdvancedErrQuotedSpaceMissing;
-    }
-    if (quotedId.isNotEmpty) {
-      final qp = widget.store.findPost(quotedId);
-      if (qp == null) return l.postAdvancedErrQuotedNotFound;
-      final expectedSpaceId = quotedSpaceId.isEmpty
-          ? widget.space.id
-          : quotedSpaceId;
-      if (widget.store.spaceIdForPost(quotedId) != expectedSpaceId) {
+      case AdvancedFieldError.parentCycle:
+        return l.postAdvancedErrParentCycle;
+      case AdvancedFieldError.quotedNotFound:
         return l.postAdvancedErrQuotedNotFound;
-      }
+      case AdvancedFieldError.quotedSpaceMissing:
+        return l.postAdvancedErrQuotedSpaceMissing;
+      case AdvancedFieldError.quotedSpaceNotFound:
+        return l.postAdvancedErrQuotedSpaceNotFound;
     }
-    if (quotedSpaceId.isNotEmpty &&
-        widget.store.spaceById(quotedSpaceId) == null) {
-      return l.postAdvancedErrQuotedSpaceNotFound;
-    }
-
-    return null;
   }
 
   Future<void> _save() async {
@@ -128,6 +121,7 @@ class _AdvancedFieldsDialogState extends State<_AdvancedFieldsDialog> {
         quotedSpaceId: _quotedSpace.text.trim().isEmpty
             ? null
             : _quotedSpace.text.trim(),
+        createdAt: _createdAt,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -172,6 +166,27 @@ class _AdvancedFieldsDialogState extends State<_AdvancedFieldsDialog> {
                   ),
                 ),
               ),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _createdLabel,
+                    readOnly: true,
+                    enabled: !_saving,
+                    decoration: const InputDecoration(
+                      labelText: 'Created at',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  icon: const Icon(Icons.event),
+                  onPressed: _saving ? null : _pickCreatedAt,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
             TextField(
               controller: _parent,
               enabled: !_saving,
@@ -221,5 +236,27 @@ class _AdvancedFieldsDialogState extends State<_AdvancedFieldsDialog> {
         ),
       ],
     );
+  }
+
+  Future<void> _pickCreatedAt() async {
+    final initial = _createdAt.toLocal();
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now().add(const Duration(days: 365 * 100)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+    );
+    if (time == null || !mounted) return;
+    final picked =
+        DateTime(date.year, date.month, date.day, time.hour, time.minute);
+    setState(() {
+      _createdAt = picked.toUtc();
+      _createdLabel.text = formatPostDate(_createdAt);
+    });
   }
 }

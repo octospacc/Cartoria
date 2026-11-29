@@ -2256,4 +2256,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get postAdvancedSaved => 'Advanced fields updated';
+
+  @override
+  String get richEditorHeading => 'Heading';
+
+  @override
+  String get richEditorNumberedList => 'Numbered list';
+
+  @override
+  String get richEditorBulletList => 'Bullet list';
+
+  @override
+  String get richEditorChecklist => 'Checklist';
+
+  @override
+  String get richEditorTextColor => 'Text color';
+
+  @override
+  String get richEditorBackgroundColor => 'Background color';
 }

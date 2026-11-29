@@ -6,6 +6,8 @@ import '../../data/store.dart';
 import '../../l10n/l10n.dart';
 import '../../util/activity_log.dart';
 import '../widgets/escape_back.dart';
+import '../../../ui/screens/drive/file_viewer.dart';
+import '../../../ui/screens/space_feed.dart';
 
 class ActivityScreen extends StatelessWidget {
   final VaultStore store;
@@ -36,7 +38,7 @@ class ActivityScreen extends StatelessWidget {
                     itemCount: entries.length,
                     separatorBuilder: (_, __) => const Divider(height: 1),
                     itemBuilder: (context, i) =>
-                        _ActivityTile(entry: entries[i]),
+                        _ActivityTile(entry: entries[i], store: store),
                   ),
           );
         },
@@ -47,7 +49,8 @@ class ActivityScreen extends StatelessWidget {
 
 class _ActivityTile extends StatelessWidget {
   final ActivityEntry entry;
-  const _ActivityTile({required this.entry});
+  final VaultStore store;
+  const _ActivityTile({required this.entry, required this.store});
 
   @override
   Widget build(BuildContext context) {
@@ -68,21 +71,19 @@ class _ActivityTile extends StatelessWidget {
             ? l.activityKindBookmark
             : l.activityKindNote;
         icon = Icons.add_circle_outline;
-        title = l.activityPostCreated(
-            kindLabel, entry.spaceName ?? '');
+        title = l.activityPostCreated(kindLabel, entry.spaceName ?? '');
         subtitle = entry.postPreview;
       case ActivityKind.postEdited:
         final kindLabel = entry.postKindLabel == 'bookmark'
             ? l.activityKindBookmark
             : l.activityKindNote;
         icon = Icons.edit_outlined;
-        title = l.activityPostEdited(
-            kindLabel, entry.spaceName ?? '');
+        title = l.activityPostEdited(kindLabel, entry.spaceName ?? '');
         subtitle = entry.postPreview;
       case ActivityKind.fileUploaded:
         icon = Icons.file_upload_outlined;
-        title = l.activityFileUploaded(
-            entry.fileName ?? '', entry.spaceName ?? '');
+        title =
+            l.activityFileUploaded(entry.fileName ?? '', entry.spaceName ?? '');
         subtitle = null;
       case ActivityKind.syncCompleted:
         icon = Icons.sync;
@@ -90,17 +91,60 @@ class _ActivityTile extends StatelessWidget {
         subtitle = null;
     }
 
+    // ---- clickable targets -------------------------------------------------
+    VoidCallback? onTap;
+    if (entry.postId != null) {
+      onTap = () {
+        // Navigate to the post's space and scroll to the post.
+        final space = store.spaceById(entry.spaceId!);
+        if (space != null) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => SpaceFeedScreen(
+                store: store,
+                space: space,
+                initialPostId: entry.postId,
+              ),
+            ),
+          );
+        }
+      };
+    } else if (entry.fileName != null) {
+      onTap = () {
+        // Open the drive of the space that contains the file.
+        final space = store.spaceById(entry.spaceId!);
+        if (space != null) {
+          final file = store
+              .filesForSpace(space.id)
+              .firstWhere((f) => f.name == entry.fileName);
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => FileViewerScreen(
+                store: store,
+                space: space,
+                file: file,
+              ),
+            ),
+          );
+        }
+      };
+    }
+
+    // -----------------------------------------------------------------------
     return ListTile(
       dense: true,
-      leading: Column(
+      onTap: onTap,
+      leading: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 20),
           if (entry.spaceIcon != null) ...[
-            const SizedBox(height: 2),
+            const SizedBox(width: 2),
             Text(entry.spaceIcon!, style: const TextStyle(fontSize: 14)),
           ] else if (entry.syncProviderEmoji != null) ...[
-            const SizedBox(height: 2),
+            const SizedBox(width: 2),
             Text(entry.syncProviderEmoji!,
                 style: const TextStyle(fontSize: 14)),
           ],

@@ -513,6 +513,23 @@ class VaultStore extends ChangeNotifier {
     }
   }
 
+  Future<Post> updatePostCreatedAt({
+    required String spaceId,
+    required String postId,
+    required DateTime createdAt,
+  }) async {
+    final list = _postCache[spaceId];
+    if (list == null) throw StateError('Space not loaded');
+    final idx = list.indexWhere((p) => p.id == postId);
+    if (idx < 0) throw StateError('Post not found');
+    final updated = await _posts.patchFrontmatter(spaceId, postId, {
+      'created': createdAt.toUtc().toIso8601String(),
+    });
+    list[idx] = updated;
+    notifyInternal();
+    return updated;
+  }
+
   /// Edits the structurally-advanced fields of a post: the parent link
   /// (thread placement) and the quote target (possibly in another
   /// space). Body and existing content are preserved verbatim; only the
@@ -528,25 +545,29 @@ class VaultStore extends ChangeNotifier {
     required String? parentId,
     required String? quotedPostId,
     required String? quotedSpaceId,
+    DateTime? createdAt,
   }) async {
     final list = _postCache[spaceId];
     if (list == null) throw StateError('Space not loaded');
     final idx = list.indexWhere((p) => p.id == postId);
     if (idx < 0) throw StateError('Post not found');
 
-    // Normalise: same-space quote → store `quotedSpaceId` as null.
     final normalizedQuotedSpaceId =
         (quotedPostId != null && quotedSpaceId != null &&
                 quotedSpaceId.isNotEmpty && quotedSpaceId != spaceId)
             ? quotedSpaceId
             : null;
 
-    final updated = await _posts.patchFrontmatter(spaceId, postId, {
+    final fields = <String, dynamic?>{
       'parent': parentId,
       'quotedPostId': quotedPostId,
       'quotedSpaceId':
           quotedPostId != null ? normalizedQuotedSpaceId : null,
-    });
+      if (createdAt != null)
+        'created': createdAt.toUtc().toIso8601String(),
+    };
+
+    final updated = await _posts.patchFrontmatter(spaceId, postId, fields);
     list[idx] = updated;
     list.sort((a, b) => a.createdAt.compareTo(b.createdAt));
     notifyInternal();

@@ -39,14 +39,19 @@ class ActivityEntry {
 /// fixed maximum so a large vault doesn't produce a multi-thousand-item
 /// list. Intended for debugging ("what happened, in what order") rather
 /// than as an audit trail.
-List<ActivityEntry> computeActivity(
-  VaultStore store, {
+/// Pure version of [computeActivity]. Takes raw lists instead of a
+/// [VaultStore] so it can be unit-tested without a store.
+List<ActivityEntry> computeActivityFromData({
+  required List<Space> spaces,
+  required Map<String, List<Post>> postsBySpace,
+  required Map<String, List<DriveFile>> filesBySpace,
+  required List<SyncConfig> configs,
   int maxEntries = 500,
 }) {
   final out = <ActivityEntry>[];
 
-  for (final space in store.spaces) {
-    for (final post in store.postsForSpace(space.id)) {
+  for (final space in spaces) {
+    for (final post in postsBySpace[space.id] ?? const <Post>[]) {
       out.add(ActivityEntry(
         kind: ActivityKind.postCreated,
         when: post.createdAt,
@@ -70,7 +75,7 @@ List<ActivityEntry> computeActivity(
         ));
       }
     }
-    for (final file in store.filesForSpace(space.id)) {
+    for (final file in filesBySpace[space.id] ?? const <DriveFile>[]) {
       out.add(ActivityEntry(
         kind: ActivityKind.fileUploaded,
         when: file.createdAt,
@@ -82,7 +87,7 @@ List<ActivityEntry> computeActivity(
     }
   }
 
-  for (final config in store.syncConfigs) {
+  for (final config in configs) {
     if (config.lastSyncedAt != null) {
       out.add(ActivityEntry(
         kind: ActivityKind.syncCompleted,
@@ -98,6 +103,23 @@ List<ActivityEntry> computeActivity(
     return out.sublist(0, maxEntries);
   }
   return out;
+}
+
+List<ActivityEntry> computeActivity(
+  VaultStore store, {
+  int maxEntries = 500,
+}) {
+  return computeActivityFromData(
+    spaces: store.spaces,
+    postsBySpace: {
+      for (final s in store.spaces) s.id: store.postsForSpace(s.id),
+    },
+    filesBySpace: {
+      for (final s in store.spaces) s.id: store.filesForSpace(s.id),
+    },
+    configs: store.syncConfigs,
+    maxEntries: maxEntries,
+  );
 }
 
 String _previewOf(Post p) {
