@@ -2164,4 +2164,96 @@ class AppLocalizationsEn extends AppLocalizations {
   String searchDateRangeLabel(String from, String to) {
     return '$from – $to';
   }
+
+  @override
+  String get activityMenuTooltip => 'Activity';
+
+  @override
+  String get activityTitle => 'Activity';
+
+  @override
+  String get activityEmpty => 'No activity yet.';
+
+  @override
+  String activityPostCreated(String kind, String space) {
+    return 'Created a $kind in \"$space\"';
+  }
+
+  @override
+  String activityPostEdited(String kind, String space) {
+    return 'Edited a $kind in \"$space\"';
+  }
+
+  @override
+  String activityFileUploaded(String file, String space) {
+    return 'Uploaded \"$file\" in \"$space\"';
+  }
+
+  @override
+  String activitySyncCompleted(String config) {
+    return 'Synced \"$config\"';
+  }
+
+  @override
+  String get activityKindNote => 'note';
+
+  @override
+  String get activityKindBookmark => 'bookmark';
+
+  @override
+  String get feedBackTooltip => 'Back (long press to go to spaces)';
+
+  @override
+  String get postAdvancedMenu => 'Advanced fields…';
+
+  @override
+  String get postAdvancedTitle => 'Advanced fields';
+
+  @override
+  String get postAdvancedParentLabel => 'Parent post ID';
+
+  @override
+  String get postAdvancedParentHelper =>
+      'Leave empty for a top-level post. Must be a post in this space.';
+
+  @override
+  String get postAdvancedQuotedLabel => 'Quoted post ID';
+
+  @override
+  String get postAdvancedQuotedHelper =>
+      'Leave empty if this post doesn\'t quote another.';
+
+  @override
+  String get postAdvancedQuotedSpaceLabel => 'Quoted space ID';
+
+  @override
+  String get postAdvancedQuotedSpaceHelper =>
+      'Leave empty to use this post\'s space.';
+
+  @override
+  String get postAdvancedErrParentNotFound => 'Parent post not found';
+
+  @override
+  String get postAdvancedErrParentWrongSpace =>
+      'Parent post must be in this space';
+
+  @override
+  String get postAdvancedErrParentSelf => 'A post cannot be its own parent';
+
+  @override
+  String get postAdvancedErrParentCycle =>
+      'Setting this parent would create a cycle';
+
+  @override
+  String get postAdvancedErrQuotedNotFound => 'Quoted post not found';
+
+  @override
+  String get postAdvancedErrQuotedSpaceMissing =>
+      'Quoted space ID requires a quoted post ID';
+
+  @override
+  String get postAdvancedErrQuotedSpaceNotFound => 'Quoted space not found';
+
+  @override
+  String get postAdvancedSaved => 'Advanced fields updated';
 }

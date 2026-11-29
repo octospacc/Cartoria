@@ -37,6 +37,7 @@ class _PostHeader extends StatelessWidget {
   final VoidCallback? onHookStatus;
   final bool showGoToPost;
   final VoidCallback? onGoToPost;
+  final VoidCallback? onAdvancedFields;
 
   const _PostHeader({
     required this.post,
@@ -49,6 +50,7 @@ class _PostHeader extends StatelessWidget {
     this.onHookStatus,
     this.showGoToPost = false,
     this.onGoToPost,
+    this.onAdvancedFields,
   });
 
   @override
@@ -110,6 +112,7 @@ class _PostHeader extends StatelessWidget {
               onSelected: (v) {
                 if (v == 'go-to-post') onGoToPost?.call();
                 if (v == 'edit') onEdit();
+                if (v == 'advanced') onAdvancedFields?.call();
                 if (v == 'source') onShowSource();
                 if (v == 'delete') onDelete();
                 if (v == 'hook-status') onHookStatus?.call();
@@ -119,6 +122,10 @@ class _PostHeader extends StatelessWidget {
                   PopupMenuItem(
                       value: 'go-to-post', child: Text(l.feedGoToPost)),
                 PopupMenuItem(value: 'edit', child: Text(l.postEdit)),
+                if (onAdvancedFields != null)
+                  PopupMenuItem(
+                      value: 'advanced',
+                      child: Text(l.postAdvancedMenu)),
                 PopupMenuItem(value: 'source', child: Text(l.postSource)),
                 if (onHookStatus != null)
                   PopupMenuItem(

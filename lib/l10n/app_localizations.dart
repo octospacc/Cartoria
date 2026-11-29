@@ -3235,6 +3235,162 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{from} – {to}'**
   String searchDateRangeLabel(String from, String to);
+
+  /// No description provided for @activityMenuTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get activityMenuTooltip;
+
+  /// No description provided for @activityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get activityTitle;
+
+  /// No description provided for @activityEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No activity yet.'**
+  String get activityEmpty;
+
+  /// No description provided for @activityPostCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Created a {kind} in \"{space}\"'**
+  String activityPostCreated(String kind, String space);
+
+  /// No description provided for @activityPostEdited.
+  ///
+  /// In en, this message translates to:
+  /// **'Edited a {kind} in \"{space}\"'**
+  String activityPostEdited(String kind, String space);
+
+  /// No description provided for @activityFileUploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploaded \"{file}\" in \"{space}\"'**
+  String activityFileUploaded(String file, String space);
+
+  /// No description provided for @activitySyncCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced \"{config}\"'**
+  String activitySyncCompleted(String config);
+
+  /// No description provided for @activityKindNote.
+  ///
+  /// In en, this message translates to:
+  /// **'note'**
+  String get activityKindNote;
+
+  /// No description provided for @activityKindBookmark.
+  ///
+  /// In en, this message translates to:
+  /// **'bookmark'**
+  String get activityKindBookmark;
+
+  /// No description provided for @feedBackTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Back (long press to go to spaces)'**
+  String get feedBackTooltip;
+
+  /// No description provided for @postAdvancedMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced fields…'**
+  String get postAdvancedMenu;
+
+  /// No description provided for @postAdvancedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced fields'**
+  String get postAdvancedTitle;
+
+  /// No description provided for @postAdvancedParentLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Parent post ID'**
+  String get postAdvancedParentLabel;
+
+  /// No description provided for @postAdvancedParentHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty for a top-level post. Must be a post in this space.'**
+  String get postAdvancedParentHelper;
+
+  /// No description provided for @postAdvancedQuotedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Quoted post ID'**
+  String get postAdvancedQuotedLabel;
+
+  /// No description provided for @postAdvancedQuotedHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty if this post doesn\'t quote another.'**
+  String get postAdvancedQuotedHelper;
+
+  /// No description provided for @postAdvancedQuotedSpaceLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Quoted space ID'**
+  String get postAdvancedQuotedSpaceLabel;
+
+  /// No description provided for @postAdvancedQuotedSpaceHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty to use this post\'s space.'**
+  String get postAdvancedQuotedSpaceHelper;
+
+  /// No description provided for @postAdvancedErrParentNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Parent post not found'**
+  String get postAdvancedErrParentNotFound;
+
+  /// No description provided for @postAdvancedErrParentWrongSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'Parent post must be in this space'**
+  String get postAdvancedErrParentWrongSpace;
+
+  /// No description provided for @postAdvancedErrParentSelf.
+  ///
+  /// In en, this message translates to:
+  /// **'A post cannot be its own parent'**
+  String get postAdvancedErrParentSelf;
+
+  /// No description provided for @postAdvancedErrParentCycle.
+  ///
+  /// In en, this message translates to:
+  /// **'Setting this parent would create a cycle'**
+  String get postAdvancedErrParentCycle;
+
+  /// No description provided for @postAdvancedErrQuotedNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Quoted post not found'**
+  String get postAdvancedErrQuotedNotFound;
+
+  /// No description provided for @postAdvancedErrQuotedSpaceMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Quoted space ID requires a quoted post ID'**
+  String get postAdvancedErrQuotedSpaceMissing;
+
+  /// No description provided for @postAdvancedErrQuotedSpaceNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Quoted space not found'**
+  String get postAdvancedErrQuotedSpaceNotFound;
+
+  /// No description provided for @postAdvancedSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Advanced fields updated'**
+  String get postAdvancedSaved;
 }
 
 class _AppLocalizationsDelegate

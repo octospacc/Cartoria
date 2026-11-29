@@ -50,7 +50,19 @@ extension _FeedAppBarExt on _SpaceFeedScreenState {
                 _searchDateRange = null;
               }),
             )
-          : null,
+          : Tooltip(
+              message: l.feedBackTooltip,
+              child: InkWell(
+                onTap: () => Navigator.of(context).maybePop(),
+                onLongPress: () =>
+                    Navigator.of(context).popUntil((route) => route.isFirst),
+                child: const SizedBox(
+                  width: kToolbarHeight,
+                  height: kToolbarHeight,
+                  child: Icon(Icons.arrow_back),
+                ),
+              ),
+            ),
       title: _searchActive
           ? TextField(
               controller: _searchCtrl,

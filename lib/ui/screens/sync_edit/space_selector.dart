@@ -31,11 +31,15 @@ class _SpaceCheckboxes extends StatelessWidget {
       ));
     }
 
-    final remoteOnly = <({String id, String? name})>[];
+    final remoteOnly = <({String id, String? name, String? icon})>[];
     if (state._remoteSpaces != null) {
       for (final entry in state._remoteSpaces!.entries) {
         if (localIds.contains(entry.key)) continue;
-        remoteOnly.add((id: entry.key, name: entry.value));
+        remoteOnly.add((
+          id: entry.key,
+          name: entry.value.name,
+          icon: entry.value.icon,
+        ));
       }
       remoteOnly.sort((a, b) {
         final an = (a.name ?? a.id).toLowerCase();
@@ -53,6 +57,10 @@ class _SpaceCheckboxes extends StatelessWidget {
         value: checked,
         title: Row(
           children: [
+            if (r.icon != null) ...[
+              Text(r.icon!, style: const TextStyle(fontSize: 16)),
+              const SizedBox(width: 6),
+            ],
             Expanded(
               child: Text(
                 r.name ?? r.id,

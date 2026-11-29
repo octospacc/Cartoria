@@ -22,6 +22,7 @@ extension _FeedNodeExt on _SpaceFeedScreenState {
         collectDescendants(c);
       }
     }
+
     collectDescendants(node);
     final hasNestedReplies =
         depth == 0 && node.children.any((c) => c.children.isNotEmpty);
@@ -121,6 +122,8 @@ extension _FeedNodeExt on _SpaceFeedScreenState {
           }
         }
       }),
+      onAdvancedFields: () =>
+          showAdvancedFieldsDialog(context, widget.store, widget.space, post),
     );
 
     final parts = <Widget>[card];

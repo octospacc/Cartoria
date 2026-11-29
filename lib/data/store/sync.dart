@@ -72,7 +72,8 @@ extension SyncOps on VaultStore {
     }
   }
 
-  Future<Map<String, String?>> listRemoteSpaces(String configId) async {
+  Future<Map<String, ({String? name, String? icon})>> listRemoteSpaces(
+      String configId) async {
     final config = syncConfigById(configId);
     if (config == null) throw StateError('Sync config not found');
     final token = await _syncTokenStore.load(config.tokenKey);

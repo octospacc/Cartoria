@@ -83,7 +83,7 @@ abstract class SyncProvider {
   /// display. Used by the sync config editor to show remote-only spaces
   /// that don't exist locally — without a name, the picker is just a list
   /// of UUIDs, which is unhelpful.
-  Future<Map<String, String?>> listRemoteSpaces({
+  Future<Map<String, ({String? name, String? icon})>> listRemoteSpaces({
     required SyncConfig config,
     required String token,
   });

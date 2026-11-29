@@ -25,6 +25,7 @@ import '../space_dialogs.dart';
 import '../widgets/escape_back.dart';
 import '../widgets/quill_bridge.dart';
 import '../widgets/space_stats_dialog.dart';
+import '../widgets/advanced_fields_dialog.dart';
 import 'drive.dart';
 import 'space_feed/attachment_picker.dart';
 import 'space_feed/composer.dart';

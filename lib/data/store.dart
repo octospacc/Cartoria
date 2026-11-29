@@ -513,6 +513,46 @@ class VaultStore extends ChangeNotifier {
     }
   }
 
+  /// Edits the structurally-advanced fields of a post: the parent link
+  /// (thread placement) and the quote target (possibly in another
+  /// space). Body and existing content are preserved verbatim; only the
+  /// named frontmatter keys change.
+  ///
+  /// Callers are responsible for validation (existence, same-space for
+  /// `parentId`, cycle prevention). The store-level method does not
+  /// enforce those checks — the dialog is the sole entry point and
+  /// validates before calling.
+  Future<Post> updatePostAdvanced({
+    required String spaceId,
+    required String postId,
+    required String? parentId,
+    required String? quotedPostId,
+    required String? quotedSpaceId,
+  }) async {
+    final list = _postCache[spaceId];
+    if (list == null) throw StateError('Space not loaded');
+    final idx = list.indexWhere((p) => p.id == postId);
+    if (idx < 0) throw StateError('Post not found');
+
+    // Normalise: same-space quote → store `quotedSpaceId` as null.
+    final normalizedQuotedSpaceId =
+        (quotedPostId != null && quotedSpaceId != null &&
+                quotedSpaceId.isNotEmpty && quotedSpaceId != spaceId)
+            ? quotedSpaceId
+            : null;
+
+    final updated = await _posts.patchFrontmatter(spaceId, postId, {
+      'parent': parentId,
+      'quotedPostId': quotedPostId,
+      'quotedSpaceId':
+          quotedPostId != null ? normalizedQuotedSpaceId : null,
+    });
+    list[idx] = updated;
+    list.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    notifyInternal();
+    return updated;
+  }
+
   Future<void> deletePost(String spaceId, String postId) async {
     await _posts.delete(spaceId, postId);
     _postCache[spaceId]?.removeWhere((x) => x.id == postId);

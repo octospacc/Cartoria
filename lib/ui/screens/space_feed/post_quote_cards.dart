@@ -132,7 +132,7 @@ class _QuotedOwnCard extends StatelessWidget {
 
   List<DriveFile> _mediaFiles(Post quoted) {
     return quoted.fileIds
-        .map((id) => store.fileById(space.id, id))
+        .map((id) => store.fileById(_effectiveSpaceId, id))
         .whereType<DriveFile>()
         .where((f) {
           final cat = categoryFor(f.name);
@@ -174,7 +174,7 @@ class _QuotedOwnCard extends StatelessWidget {
                   else
                     FileThumbnail(
                       store: store,
-                      spaceId: space.id,
+                      spaceId: _effectiveSpaceId,
                       file: f,
                       iconSize: 24,
                     ),

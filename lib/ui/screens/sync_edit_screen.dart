@@ -43,7 +43,7 @@ class _SyncEditScreenState extends State<SyncEditScreen> {
   String? _error;
   SyncProgress? _progress;
 
-  Map<String, String?>? _remoteSpaces;
+  Map<String, ({String? name, String? icon})>? _remoteSpaces;
   bool _loadingRemoteSpaces = false;
 
   @override

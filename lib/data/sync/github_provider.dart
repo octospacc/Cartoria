@@ -71,7 +71,7 @@ class GitHubProvider extends SyncProvider {
   }
 
   @override
-  Future<Map<String, String?>> listRemoteSpaces({
+  Future<Map<String, ({String? name, String? icon})>> listRemoteSpaces({
     required SyncConfig config,
     required String token,
   }) async {
@@ -80,21 +80,57 @@ class GitHubProvider extends SyncProvider {
 
     final entries = await Future.wait(dirs.map((id) async {
       try {
-        final name = await _fetchSpaceName(
+        final info = await _fetchSpaceInfo(
           config: config,
           token: token,
           spaceId: id,
         );
-        return MapEntry<String, String?>(id, name);
+        return MapEntry<String, ({String? name, String? icon})>(id, info);
       } catch (e) {
-        // One failed name lookup shouldn't take down the whole list.
-        // The space still appears in the picker, just with its id as
-        // the label.
-        debugPrint('Could not fetch name for $id: $e');
-        return MapEntry<String, String?>(id, null);
+        debugPrint('Could not fetch info for $id: $e');
+        return MapEntry<String, ({String? name, String? icon})>(
+            id, (name: null, icon: null));
       }
     }));
     return Map.fromEntries(entries);
+  }
+
+  /// Reads `<spaceId>/space.json` (falls back to `space.html`) and
+  /// returns both the display name and the space's icon emoji.
+  Future<({String? name, String? icon})> _fetchSpaceInfo({
+    required SyncConfig config,
+    required String token,
+    required String spaceId,
+  }) async {
+    final json = await _fetchFileBytes(
+      config: config,
+      token: token,
+      path: '$spaceId/space.json',
+    );
+    if (json != null) {
+      try {
+        final meta = jsonDecode(utf8.decode(json)) as Map<String, dynamic>;
+        return (
+          name: meta['name'] as String?,
+          icon: meta['icon'] as String?,
+        );
+      } catch (_) {}
+    }
+    final html = await _fetchFileBytes(
+      config: config,
+      token: token,
+      path: '$spaceId/space.html',
+    );
+    if (html != null) {
+      try {
+        final meta = parseFrontmatterMeta(utf8.decode(html));
+        return (
+          name: meta['name'] as String?,
+          icon: meta['icon'] as String?,
+        );
+      } catch (_) {}
+    }
+    return (name: null, icon: null);
   }
 
   Future<Set<String>> _listRootDirs({

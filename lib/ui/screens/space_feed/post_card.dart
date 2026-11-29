@@ -60,6 +60,8 @@ class PostCard extends StatelessWidget {
   final bool hasNestedReplies;
   final bool allThreadExpanded;
   final VoidCallback? onToggleThread;
+  
+  final VoidCallback? onAdvancedFields;
 
   const PostCard({
     super.key,
@@ -89,6 +91,7 @@ class PostCard extends StatelessWidget {
     this.hasNestedReplies = false,
     this.allThreadExpanded = false,
     this.onToggleThread,
+    this.onAdvancedFields,
   });
 
   @override
@@ -182,6 +185,7 @@ class PostCard extends StatelessWidget {
                                   context, post, store, space.id),
                               showGoToPost: showGoToPost,
                               onGoToPost: onGoToPost,
+                              onAdvancedFields: onAdvancedFields,
                             ),
                             if (plaintext.isNotEmpty) ...[
                               const SizedBox(height: 4),

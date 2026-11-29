@@ -2154,4 +2154,98 @@ class AppLocalizationsIt extends AppLocalizations {
   String searchDateRangeLabel(String from, String to) {
     return '$from – $to';
   }
+
+  @override
+  String get activityMenuTooltip => 'Attività';
+
+  @override
+  String get activityTitle => 'Attività';
+
+  @override
+  String get activityEmpty => 'Ancora nessuna attività.';
+
+  @override
+  String activityPostCreated(String kind, String space) {
+    return 'Creata una $kind in \"$space\"';
+  }
+
+  @override
+  String activityPostEdited(String kind, String space) {
+    return 'Modificata una $kind in \"$space\"';
+  }
+
+  @override
+  String activityFileUploaded(String file, String space) {
+    return 'Caricato \"$file\" in \"$space\"';
+  }
+
+  @override
+  String activitySyncCompleted(String config) {
+    return 'Sincronizzato \"$config\"';
+  }
+
+  @override
+  String get activityKindNote => 'nota';
+
+  @override
+  String get activityKindBookmark => 'segnalibro';
+
+  @override
+  String get feedBackTooltip =>
+      'Indietro (pressione lunga per tornare agli spazi)';
+
+  @override
+  String get postAdvancedMenu => 'Campi avanzati…';
+
+  @override
+  String get postAdvancedTitle => 'Campi avanzati';
+
+  @override
+  String get postAdvancedParentLabel => 'ID del post genitore';
+
+  @override
+  String get postAdvancedParentHelper =>
+      'Lascia vuoto per un post di primo livello. Deve essere un post in questo spazio.';
+
+  @override
+  String get postAdvancedQuotedLabel => 'ID del post citato';
+
+  @override
+  String get postAdvancedQuotedHelper =>
+      'Lascia vuoto se questo post non ne cita un altro.';
+
+  @override
+  String get postAdvancedQuotedSpaceLabel => 'ID dello spazio citato';
+
+  @override
+  String get postAdvancedQuotedSpaceHelper =>
+      'Lascia vuoto per usare lo spazio di questo post.';
+
+  @override
+  String get postAdvancedErrParentNotFound => 'Post genitore non trovato';
+
+  @override
+  String get postAdvancedErrParentWrongSpace =>
+      'Il post genitore deve essere in questo spazio';
+
+  @override
+  String get postAdvancedErrParentSelf =>
+      'Un post non può essere genitore di sé stesso';
+
+  @override
+  String get postAdvancedErrParentCycle =>
+      'Impostare questo genitore creerebbe un ciclo';
+
+  @override
+  String get postAdvancedErrQuotedNotFound => 'Post citato non trovato';
+
+  @override
+  String get postAdvancedErrQuotedSpaceMissing =>
+      'L\'ID dello spazio citato richiede un ID del post citato';
+
+  @override
+  String get postAdvancedErrQuotedSpaceNotFound => 'Spazio citato non trovato';
+
+  @override
+  String get postAdvancedSaved => 'Campi avanzati aggiornati';
 }

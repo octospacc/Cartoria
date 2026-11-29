@@ -261,6 +261,38 @@ class PostRepository {
     return parseContent(f.path, await f.readAsString());
   }
 
+  /// Rewrites the frontmatter of `entries/<postId>.html` with the given
+  /// key/value changes. A `null` value removes the key entirely — that's
+  /// how callers signal "clear this field". Used by the advanced-fields
+  /// editor for `parent`, `quotedPostId`, `quotedSpaceId`.
+  ///
+  /// Preserves body bytes verbatim (formatting, code blocks, etc.).
+  Future<Post> patchFrontmatter(
+    String spaceId,
+    String postId,
+    Map<String, dynamic?> fields,
+  ) async {
+    final dir = await _entriesDir(spaceId);
+    final f = fs.file(p.join(dir.path, '$postId.html'));
+    if (!await f.exists()) {
+      throw StateError('Entry $postId not found');
+    }
+    final content = await f.readAsString();
+    final meta = parseFrontmatterMeta(content);
+    final body = bodyAfterFrontmatter(content);
+
+    for (final e in fields.entries) {
+      if (e.value == null) {
+        meta.remove(e.key);
+      } else {
+        meta[e.key] = e.value;
+      }
+    }
+
+    await f.writeAsString(makeDocument(meta, body));
+    return parseContent(f.path, await f.readAsString());
+  }
+
   // ── Static parsing ─────────────────────────────────────────────────────
 
   /// Parses an on-disk entry file (frontmatter + HTML body) into a [Post].

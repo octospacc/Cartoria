@@ -272,7 +272,7 @@ extension _FeedComposeExt on _SpaceFeedScreenState {
     final targetSpaceId = result.targetSpaceId ?? widget.space.id;
     final quotedSpaceId = widget.space.id;
 
-    await widget.store.createPost(
+    final newPost = await widget.store.createPost(
       spaceId: targetSpaceId,
       kind: result.kind,
       plaintextBody: result.body,
@@ -307,6 +307,7 @@ extension _FeedComposeExt on _SpaceFeedScreenState {
           builder: (_) => SpaceFeedScreen(
             store: widget.store,
             space: target,
+            initialPostId: newPost.id,
           ),
         ),
       );

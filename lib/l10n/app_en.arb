@@ -990,5 +990,53 @@
       "from": { "type": "String" },
       "to": { "type": "String" }
     }
-  }
+  },
+
+  "activityMenuTooltip": "Activity",
+  "activityTitle": "Activity",
+  "activityEmpty": "No activity yet.",
+  "activityPostCreated": "Created a {kind} in \"{space}\"",
+  "@activityPostCreated": {
+    "placeholders": {
+      "kind": { "type": "String" },
+      "space": { "type": "String" }
+    }
+  },
+  "activityPostEdited": "Edited a {kind} in \"{space}\"",
+  "@activityPostEdited": {
+    "placeholders": {
+      "kind": { "type": "String" },
+      "space": { "type": "String" }
+    }
+  },
+  "activityFileUploaded": "Uploaded \"{file}\" in \"{space}\"",
+  "@activityFileUploaded": {
+    "placeholders": {
+      "file": { "type": "String" },
+      "space": { "type": "String" }
+    }
+  },
+  "activitySyncCompleted": "Synced \"{config}\"",
+  "@activitySyncCompleted": {
+    "placeholders": { "config": { "type": "String" } }
+  },
+  "activityKindNote": "note",
+  "activityKindBookmark": "bookmark",
+  "feedBackTooltip": "Back (long press to go to spaces)",
+  "postAdvancedMenu": "Advanced fields…",
+  "postAdvancedTitle": "Advanced fields",
+  "postAdvancedParentLabel": "Parent post ID",
+  "postAdvancedParentHelper": "Leave empty for a top-level post. Must be a post in this space.",
+  "postAdvancedQuotedLabel": "Quoted post ID",
+  "postAdvancedQuotedHelper": "Leave empty if this post doesn't quote another.",
+  "postAdvancedQuotedSpaceLabel": "Quoted space ID",
+  "postAdvancedQuotedSpaceHelper": "Leave empty to use this post's space.",
+  "postAdvancedErrParentNotFound": "Parent post not found",
+  "postAdvancedErrParentWrongSpace": "Parent post must be in this space",
+  "postAdvancedErrParentSelf": "A post cannot be its own parent",
+  "postAdvancedErrParentCycle": "Setting this parent would create a cycle",
+  "postAdvancedErrQuotedNotFound": "Quoted post not found",
+  "postAdvancedErrQuotedSpaceMissing": "Quoted space ID requires a quoted post ID",
+  "postAdvancedErrQuotedSpaceNotFound": "Quoted space not found",
+  "postAdvancedSaved": "Advanced fields updated"
 }

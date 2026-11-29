@@ -13,6 +13,7 @@ import '../space_actions.dart';
 import '../space_dialogs.dart';
 import '../widgets/space_stats_dialog.dart';
 import '../widgets/app_footer.dart';
+import 'activity_screen.dart';
 import 'hooks_list.dart';
 import 'space_feed.dart';
 import 'sync_screen.dart';
@@ -51,6 +52,14 @@ class SpaceListScreen extends StatelessWidget {
             icon: const Icon(Icons.note_add_outlined),
             tooltip: l.spacesImportTooltip,
             onPressed: () => _importFile(context),
+          ),
+          IconButton(
+            icon: const Icon(Icons.history),
+            tooltip: l.activityMenuTooltip,
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => ActivityScreen(store: store)),
+            ),
           ),
           IconButton(
             icon: const Icon(Icons.settings_outlined),
