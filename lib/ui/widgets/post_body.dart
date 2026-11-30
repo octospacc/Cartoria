@@ -12,6 +12,8 @@ import 'package:flutter_highlight/themes/atom-one-dark.dart';
 import 'package:flutter_highlight/themes/atom-one-light.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
+import '../../util/contrast.dart';
+import '../../util/editor_colors.dart';
 import '../../data/html_image_cache.dart';
 import '../../l10n/l10n.dart';
 
@@ -33,11 +35,17 @@ class PostBodyText extends StatefulWidget {
   final TextStyle? style;
   final HtmlImageCache? imageCache;
 
+  /// The actual surface behind this text. Used for contrast correction
+  /// of coloured spans. Defaults to `surfaceContainerLow`, which is
+  /// what a `PostCard` actually paints on.
+  final Color? surface;
+
   const PostBodyText({
     super.key,
     required this.html,
     this.style,
     this.imageCache,
+    this.surface,
   });
 
   @override
@@ -51,6 +59,14 @@ class _PostBodyTextState extends State<PostBodyText> {
   List<TapGestureRecognizer> _recognizers = [];
 
   static final _urlRe = RegExp(r'https?://[^\s<>"]+', caseSensitive: false);
+
+  static String? _styleValue(String style, String key) {
+    final re = RegExp('$key\\s*:\\s*([^;]+)', caseSensitive: false);
+    return re.firstMatch(style)?.group(1)?.trim();
+  }
+
+  Color _surfaceColor(ThemeData theme) =>
+      widget.surface ?? theme.colorScheme.surfaceContainerLow;
 
   @override
   void dispose() {
@@ -211,7 +227,47 @@ class _PostBodyTextState extends State<PostBodyText> {
     );
   }
 
+  bool _isChecklist(dom.Element ul) {
+    if (ul.attributes.containsKey('data-checked')) return true;
+    final cls = ul.attributes['class'] ?? '';
+    if (cls.contains('checklist') || cls.contains('ql-checkbox')) return true;
+    for (final li in ul.children.where((e) => e.localName == 'li')) {
+      if (li.attributes.containsKey('data-list')) return true;
+      if (li.attributes.containsKey('data-checked')) return true;
+      final liCls = li.attributes['class'] ?? '';
+      if (liCls.contains('ql-checkbox')) return true;
+      for (final c in li.children) {
+        if (c.localName == 'input' &&
+            (c.attributes['type'] ?? '') == 'checkbox') {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  bool _listItemChecked(dom.Element li) {
+    final dl = li.attributes['data-list'];
+    if (dl == 'checked') return true;
+    if (dl == 'unchecked') return false;
+    final dc = li.attributes['data-checked'];
+    if (dc == 'true') return true;
+    if (dc == 'false') return false;
+    final cls = li.attributes['class'] ?? '';
+    if (cls.contains('checked') && !cls.contains('unchecked')) return true;
+    for (final c in li.children) {
+      if (c.localName == 'input' &&
+          (c.attributes['type'] ?? '') == 'checkbox') {
+        return c.attributes.containsKey('checked');
+      }
+    }
+    return false;
+  }
+
   Widget _list(dom.Element node, ThemeData theme, {required bool ordered}) {
+    if (!ordered && _isChecklist(node)) {
+      return _checklist(node, theme);
+    }
     final items = node.children.where((e) => e.localName == 'li').toList();
     if (items.isEmpty) return const SizedBox.shrink();
     return Padding(
@@ -223,6 +279,51 @@ class _PostBodyTextState extends State<PostBodyText> {
           for (var i = 0; i < items.length; i++)
             _listItem(items[i], theme, ordered: ordered, index: i),
         ],
+      ),
+    );
+  }
+
+  Widget _checklist(dom.Element node, ThemeData theme) {
+    final items = node.children.where((e) => e.localName == 'li').toList();
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: items.map((li) {
+          final checked = _listItemChecked(li);
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 22,
+                  child: Icon(
+                    checked
+                        ? Icons.check_box
+                        : Icons.check_box_outline_blank,
+                    size: 16,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(children: _inlineSpans(li, theme)),
+                    style: (widget.style ?? const TextStyle()).copyWith(
+                      decoration:
+                          checked ? TextDecoration.lineThrough : null,
+                      color: checked
+                          ? theme.colorScheme.onSurfaceVariant
+                          : null,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }).toList(),
       ),
     );
   }
@@ -752,7 +853,39 @@ class _PostBodyTextState extends State<PostBodyText> {
       case 'sup':
       case 'sub':
       case 'mark':
-        return _inlineSpans(node, theme, baseStyle: baseStyle);
+        final raw = node.attributes['style'] ?? '';
+        final fgRaw = _styleValue(raw, 'color');
+        final bgRaw = _styleValue(raw, 'background-color');
+        var merged = baseStyle ?? const TextStyle();
+
+        Color? parsedBg;
+        if (bgRaw != null) {
+          parsedBg = parseColor(bgRaw);
+          if (parsedBg != null) {
+            merged = merged.copyWith(backgroundColor: parsedBg);
+          }
+        }
+
+        if (fgRaw != null) {
+          final fg = parseColor(fgRaw);
+          if (fg != null) {
+            // Correct against the actual bg if set, otherwise against
+            // the surface the text will paint on.
+            final effectiveBg = parsedBg ?? _surfaceColor(theme);
+            merged = merged.copyWith(
+              color: ensureReadable(fg, effectiveBg, minRatio: 4.5),
+            );
+          }
+        } else if (parsedBg != null) {
+          // No explicit foreground but a background is set — the
+          // inherited/onSurface default may not contrast. Nudge it.
+          final defaultFg =
+              merged.color ?? theme.colorScheme.onSurface;
+          merged = merged.copyWith(
+            color: ensureReadable(defaultFg, parsedBg, minRatio: 4.5),
+          );
+        }
+        return _inlineSpans(node, theme, baseStyle: merged);
       default:
         return _inlineSpans(node, theme, baseStyle: baseStyle);
     }

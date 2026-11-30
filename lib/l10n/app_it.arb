@@ -596,5 +596,24 @@
   "richEditorBulletList": "Elenco puntato",
   "richEditorChecklist": "Checklist",
   "richEditorTextColor": "Colore del testo",
-  "richEditorBackgroundColor": "Colore di sfondo"
+  "richEditorBackgroundColor": "Colore di sfondo",
+
+  "richEditorHeading1": "Titolo 1",
+  "richEditorHeading2": "Titolo 2",
+  "richEditorHeading3": "Titolo 3",
+  "richEditorCodeBlock": "Blocco di codice",
+  "editorCustomColor": "Colore personalizzato",
+  "editorHexColor": "Colore esadecimale",
+  "spaceStatsQuoting": "Post che citano",
+  "spaceStatsQuoted": "Post citati",
+  "activitySyncPushDone": "Caricato \"{config}\"",
+  "activitySyncPushFailed": "Caricamento di \"{config}\" non riuscito",
+  "activitySyncPullDone": "Scaricato \"{config}\"",
+  "activitySyncPullFailed": "Scaricamento di \"{config}\" non riuscito",
+  "activityCreatedN": "{count} creati",
+  "activityUpdatedN": "{count} aggiornati",
+  "activityDeletedN": "{count} eliminati",
+  "activityOffloadedN": "{count} offloadati",
+  "spaceStatsQuoting": "Post che citano",
+  "spaceStatsQuoted": "Post citati"
 }

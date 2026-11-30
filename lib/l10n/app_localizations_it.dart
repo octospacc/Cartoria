@@ -2266,4 +2266,68 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get richEditorBackgroundColor => 'Colore di sfondo';
+
+  @override
+  String get richEditorHeading1 => 'Titolo 1';
+
+  @override
+  String get richEditorHeading2 => 'Titolo 2';
+
+  @override
+  String get richEditorHeading3 => 'Titolo 3';
+
+  @override
+  String get richEditorCodeBlock => 'Blocco di codice';
+
+  @override
+  String get editorCustomColor => 'Colore personalizzato';
+
+  @override
+  String get editorHexColor => 'Colore esadecimale';
+
+  @override
+  String get spaceStatsQuoting => 'Post che citano';
+
+  @override
+  String get spaceStatsQuoted => 'Post citati';
+
+  @override
+  String activitySyncPushDone(Object config) {
+    return 'Caricato \"$config\"';
+  }
+
+  @override
+  String activitySyncPushFailed(Object config) {
+    return 'Caricamento di \"$config\" non riuscito';
+  }
+
+  @override
+  String activitySyncPullDone(Object config) {
+    return 'Scaricato \"$config\"';
+  }
+
+  @override
+  String activitySyncPullFailed(Object config) {
+    return 'Scaricamento di \"$config\" non riuscito';
+  }
+
+  @override
+  String activityCreatedN(Object count) {
+    return '$count creati';
+  }
+
+  @override
+  String activityUpdatedN(Object count) {
+    return '$count aggiornati';
+  }
+
+  @override
+  String activityDeletedN(Object count) {
+    return '$count eliminati';
+  }
+
+  @override
+  String activityOffloadedN(Object count) {
+    return '$count offloadati';
+  }
 }

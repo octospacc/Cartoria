@@ -17,6 +17,8 @@ import '../util/fs_walk.dart';
 import '../util/hook_outcome.dart';
 import '../util/mime.dart';
 import '../util/platform.dart';
+import '../util/commit_url.dart';
+import 'sync/sync_log.dart';
 import 'app_settings.dart';
 import 'bookmarks.dart';
 import 'composer_draft.dart';
@@ -124,6 +126,9 @@ class VaultStore extends ChangeNotifier {
   final Set<String> _activeHookRuns = {};
 
   List<SyncConfig> _syncConfigs = [];
+
+  late final SyncLogStore _syncLogStore;
+  List<SyncLogEntry> _syncLog = const [];
 
   /// Bounded in-memory cache of image thumbnails keyed by `spaceId:fileId`.
   /// Separate from [_imageCache] because thumbnails (~50 KB each) and
@@ -267,6 +272,13 @@ class VaultStore extends ChangeNotifier {
     } catch (e) {
       debugPrint('Settings load failed: $e');
       _settings = const AppSettings();
+    }
+
+    _syncLogStore = const SyncLogStore();
+    try {
+      _syncLog = await _syncLogStore.load();
+    } catch (_) {
+      _syncLog = const [];
     }
 
     // This should be called after the vaultPath is determined.
@@ -599,11 +611,21 @@ class VaultStore extends ChangeNotifier {
 
   Future<LinkMetadata?> fetchLinkMetadata(String url) => _link.fetch(url);
 
-  Future<SpaceStats> computeStats(String spaceId) => _stats.compute(
-        spaceId,
-        posts: _postCache[spaceId] ?? const [],
-        files: _fileCache[spaceId] ?? const [],
-      );
+  Future<SpaceStats> computeStats(String spaceId) {
+    final external = <Post>[];
+    for (final e in _postCache.entries) {
+      if (e.key == spaceId) continue;
+      for (final p in e.value) {
+        if (p.quotedPostId != null) external.add(p);
+      }
+    }
+    return _stats.compute(
+      spaceId,
+      posts: _postCache[spaceId] ?? const [],
+      files: _fileCache[spaceId] ?? const [],
+      externalQuotingPosts: external,
+    );
+  }
 
   // ── Hooks: CRUD + execution ────────────────────────────────────────────
 
@@ -994,4 +1016,6 @@ class VaultStore extends ChangeNotifier {
     }
     return null;
   }
+
+  List<SyncLogEntry> get syncLog => List.unmodifiable(_syncLog);
 }

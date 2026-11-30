@@ -5,8 +5,8 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:flutter_quill_delta_from_html/flutter_quill_delta_from_html.dart';
 import 'package:vsc_quill_delta_to_html/vsc_quill_delta_to_html.dart';
 
-// Private-use characters used as markers. They never appear in real
-// text, so encoding/decoding is lossless for all practical content.
+import '../../util/html_utils.dart';
+
 const _codeOpen = '\uE000';
 const _codeClose = '\uE001';
 const _preOpen = '\uE002';
@@ -36,60 +36,60 @@ QuillController quillFromHtml(String html) {
   }
 }
 
-/// Converts [html] block-by-block and joins the resulting deltas with
-/// explicit paragraph separators.
-///
-/// `flutter_quill_delta_from_html` has a known bug where adjacent
-/// top-level blocks (`<p>first</p><p>second</p>`) are merged into a
-/// single text run without the paragraph separator that Quill uses to
-/// mark a block boundary. Converting each block in isolation gives the
-/// library the shape it expects, and we insert the separator ourselves.
 List<dynamic> _convertHtmlBlocks(String html) {
   final blocks = _splitTopLevelBlocks(html);
-  if (blocks.length <= 1) {
-    return HtmlToDelta().convert(html).toJson();
+  if (blocks.length <= 1 && !html.toLowerCase().contains('<pre')) {
+    final ops = HtmlToDelta().convert(html).toJson();
+    _stripTrailingEmptyNewlines(ops);
+    if (!_endsWithNewline(ops)) ops.add({'insert': '\n'});
+    return ops;
   }
   final result = <dynamic>[];
   for (var i = 0; i < blocks.length; i++) {
-    List<dynamic> ops;
-    try {
-      ops = HtmlToDelta().convert(blocks[i]).toJson();
-    } catch (_) {
-      ops = <dynamic>[];
+    final block = blocks[i].trim();
+    if (block.isEmpty) continue;
+    if (block.toLowerCase().startsWith('<pre')) {
+      result.addAll(_preToDelta(block));
+    } else {
+      try {
+        final ops = HtmlToDelta().convert(block).toJson();
+        _stripTrailingEmptyNewlines(ops);
+        result.addAll(ops);
+      } catch (_) {}
     }
-    // The library converts via markdown, which emits a blank line
-    // after headings and blockquotes. Strip those so each block
-    // contributes exactly one terminator newline. Attributed
-    // newlines (block terminators, e.g. `{insert: "\n", attributes:
-    // {header: 1}}`) are preserved — only plain `{insert: "\n"}`
-    // trailing ops are removed.
-    _stripTrailingEmptyNewlines(ops);
-    result.addAll(ops);
-    if (!_endsWithNewline(result)) {
+    if (i < blocks.length - 1 && !_endsWithNewline(result)) {
       result.add({'insert': '\n'});
     }
   }
   return result;
 }
 
-/// Removes trailing `{insert: "\n"}` ops that carry no attributes.
-/// Such ops represent empty paragraphs (the blank line markdown emits
-/// after a heading or blockquote) rather than meaningful block
-/// terminators, which always carry an `attributes` map identifying
-/// the block type.
-void _stripTrailingEmptyNewlines(List<dynamic> ops) {
-  while (ops.isNotEmpty) {
-    final last = ops.last;
-    if (last is Map) {
-      final ins = last['insert'];
-      final attrs = last['attributes'];
-      if (ins == '\n' && (attrs == null || (attrs is Map && attrs.isEmpty))) {
-        ops.removeLast();
-        continue;
-      }
-    }
-    break;
+/// `<pre>line1\nline2\nline3</pre>` becomes per-line ops, each ending
+/// with a `code-block`-attributed newline. This is the canonical Quill
+/// delta form and preserves internal newlines regardless of how the
+/// library's markdown→delta layer might mangle them.
+List<dynamic> _preToDelta(String preHtml) {
+  final re = RegExp(r'<pre\b[^>]*>([\s\S]*?)</pre\s*>', caseSensitive: false);
+  final m = re.firstMatch(preHtml);
+  if (m == null) return const [];
+  var content = m.group(1) ?? '';
+  content = content.replaceAll(
+      RegExp(r'</?code\b[^>]*>', caseSensitive: false), '');
+  content = unescapeHtml(content);
+  content = content.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  while (content.endsWith('\n')) {
+    content = content.substring(0, content.length - 1);
   }
+  if (content.isEmpty) return const [];
+  final ops = <dynamic>[];
+  for (final line in content.split('\n')) {
+    ops.add({'insert': line});
+    ops.add({
+      'insert': '\n',
+      'attributes': {'code-block': true},
+    });
+  }
+  return ops;
 }
 
 bool _endsWithNewline(List<dynamic> ops) {
@@ -100,9 +100,6 @@ bool _endsWithNewline(List<dynamic> ops) {
   return ins is String && ins.endsWith('\n');
 }
 
-/// Splits [html] at top-level `p`, `h1`–`h6`, `blockquote`, and `pre`
-/// element boundaries. Nested blocks (list items, spans inside a
-/// paragraph) stay inside their parent block.
 List<String> _splitTopLevelBlocks(String html) {
   final re = RegExp(
     r'<(p|h[1-6]|blockquote|pre)\b[^>]*>[\s\S]*?</\1\s*>',
@@ -123,6 +120,21 @@ List<String> _splitTopLevelBlocks(String html) {
     if (trailing.isNotEmpty) blocks.add(trailing);
   }
   return blocks;
+}
+
+void _stripTrailingEmptyNewlines(List<dynamic> ops) {
+  while (ops.isNotEmpty) {
+    final last = ops.last;
+    if (last is Map) {
+      final ins = last['insert'];
+      final attrs = last['attributes'];
+      if (ins == '\n' && (attrs == null || (attrs is Map && attrs.isEmpty))) {
+        ops.removeLast();
+        continue;
+      }
+    }
+    break;
+  }
 }
 
 String _normalizeCodeTags(String html) {
@@ -179,7 +191,6 @@ List<dynamic> _decodeInlineCode(List<dynamic> ops) {
       result.add(op);
       continue;
     }
-
     final text = insert as String;
     var i = 0;
     while (i < text.length) {
@@ -266,10 +277,6 @@ String quillToHtml(QuillController ctrl) {
   }
 }
 
-/// A freshly created `Document()` has delta `[{insert: "\n"}]` — not an
-/// empty list. Standard `isEmpty` never fires, and the converter would
-/// produce `<p><br/></p>`. Detects the minimal-empty form so
-/// `quillToHtml` returns `''` for a blank document.
 bool _isEmptyDelta(List<dynamic> delta) {
   if (delta.isEmpty) return true;
   if (delta.length == 1) {
@@ -304,16 +311,6 @@ bool htmlHasInlineFormatting(String html) {
       lower.contains('font-family: monospace');
 }
 
-/// True when [html] contains any formatting that plain text can't
-/// represent — inline (bold, italic, etc.) or block-level (headings,
-/// lists, blockquotes, code blocks). Used to decide whether a copied
-/// post should be written to the clipboard as rich HTML instead of
-/// plaintext, and to decide whether editing in plain mode would lose
-/// visible content.
-///
-/// Also includes `<a href>` links: pasting a post with a link into a
-/// plaintext destination would lose the destination URL, so links
-/// count as "formatting worth preserving."
 bool htmlHasFormatting(String html) {
   if (html.isEmpty) return false;
   if (htmlHasInlineFormatting(html)) return true;

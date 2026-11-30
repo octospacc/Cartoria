@@ -6,9 +6,18 @@ import '../models.dart';
 
 class SpaceStats {
   final int totalPosts;
-  final int notes; // all notes, including replies
-  final int bookmarks; // all bookmarks, including replies
-  final int replies; // any post with a parent (regardless of kind)
+  final int notes;
+  final int bookmarks;
+  final int replies;
+
+  /// Posts in this space whose `quotedPostId` is set.
+  final int postsQuoting;
+
+  /// Distinct posts in this space that at least one other post quotes —
+  /// in this space or in any other. Requires the caller to pass the
+  /// cross-space quoting posts.
+  final int postsQuoted;
+
   final int files;
   final int storageBytes;
 
@@ -17,6 +26,8 @@ class SpaceStats {
     required this.notes,
     required this.bookmarks,
     required this.replies,
+    required this.postsQuoting,
+    required this.postsQuoted,
     required this.files,
     required this.storageBytes,
   });
@@ -38,10 +49,12 @@ class SpaceStatsCalculator {
     String spaceId, {
     required List<Post> posts,
     required List<DriveFile> files,
+    List<Post> externalQuotingPosts = const [],
   }) async {
     int notes = 0;
     int bookmarks = 0;
     int replies = 0;
+    int postsQuoting = 0;
     for (final p in posts) {
       if (p.parentId != null) replies++;
       if (p.kind == PostKind.bookmark) {
@@ -49,7 +62,18 @@ class SpaceStatsCalculator {
       } else {
         notes++;
       }
+      if (p.quotedPostId != null) postsQuoting++;
     }
+
+    // Targets quoted from anywhere, intersected with this space's posts.
+    final quotedTargets = <String>{
+      for (final p in posts)
+        if (p.quotedPostId != null) p.quotedPostId!,
+      for (final p in externalQuotingPosts)
+        if (p.quotedPostId != null) p.quotedPostId!,
+    };
+    final idsHere = {for (final p in posts) p.id};
+    final postsQuoted = quotedTargets.where(idsHere.contains).length;
 
     int storageBytes = 0;
     try {
@@ -72,6 +96,8 @@ class SpaceStatsCalculator {
       notes: notes,
       bookmarks: bookmarks,
       replies: replies,
+      postsQuoting: postsQuoting,
+      postsQuoted: postsQuoted,
       files: files.length,
       storageBytes: storageBytes,
     );

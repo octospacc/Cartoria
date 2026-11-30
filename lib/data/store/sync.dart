@@ -1,6 +1,16 @@
 part of '../store.dart';
 
 extension SyncOps on VaultStore {
+  /// Appends to the sync log and refreshes the in-memory list so the
+  /// activity screen sees the new entry without a reload.
+  Future<void> _recordSyncLog(SyncLogEntry entry) async {
+    await _syncLogStore.append(entry);
+    try {
+      _syncLog = await _syncLogStore.load();
+    } catch (_) {}
+    notifyInternal();
+  }
+
   Future<void> saveSyncConfig(SyncConfig config) async {
     final old = syncConfigById(config.id);
     if (old != null && old.cacheKey != config.cacheKey) {
@@ -110,6 +120,7 @@ extension SyncOps on VaultStore {
     final token = await _syncTokenStore.load(config.tokenKey);
     if (token == null) throw StateError('Sync token not set');
     final client = http.Client();
+    final started = DateTime.now().toUtc();
     try {
       final provider = _makeProvider(client, config);
       final scope = SyncScope.forConfig(config);
@@ -127,7 +138,32 @@ extension SyncOps on VaultStore {
       await saveSyncConfig(config.copyWith(
           lastSyncedAt: DateTime.now().toUtc(),
           lastCommitSha: result.commitSha));
+      await _recordSyncLog(SyncLogEntry(
+        action: SyncAction.push,
+        when: started,
+        configId: config.id,
+        configName: config.name,
+        providerEmoji: config.provider.emoji,
+        commitSha: result.commitSha,
+        commitUrl: commitUrlFor(config, result.commitSha),
+        created: result.created,
+        updated: result.updated,
+        deleted: result.deleted,
+        offloaded: result.skippedOffloaded,
+        success: true,
+      ));
       return result;
+    } catch (e) {
+      await _recordSyncLog(SyncLogEntry(
+        action: SyncAction.push,
+        when: started,
+        configId: config.id,
+        configName: config.name,
+        providerEmoji: config.provider.emoji,
+        success: false,
+        error: e.toString(),
+      ));
+      rethrow;
     } finally {
       client.close();
     }
@@ -145,6 +181,7 @@ extension SyncOps on VaultStore {
     await _backupVault();
 
     final client = http.Client();
+    final started = DateTime.now().toUtc();
     try {
       final provider = _makeProvider(client, config);
       final scope = SyncScope.forConfig(config);
@@ -164,6 +201,21 @@ extension SyncOps on VaultStore {
         lastSyncedAt: DateTime.now().toUtc(),
       ));
 
+      await _recordSyncLog(SyncLogEntry(
+        action: SyncAction.pull,
+        when: started,
+        configId: config.id,
+        configName: config.name,
+        providerEmoji: config.provider.emoji,
+        commitSha: result.commitSha,
+        commitUrl: commitUrlFor(config, result.commitSha),
+        created: result.added,
+        updated: result.updated,
+        deleted: result.deleted,
+        offloaded: result.offloaded,
+        success: true,
+      ));
+
       final changed = result.added > 0 ||
           result.updated > 0 ||
           result.deleted > 0 ||
@@ -175,6 +227,17 @@ extension SyncOps on VaultStore {
         notifyInternal();
       }
       return result;
+    } catch (e) {
+      await _recordSyncLog(SyncLogEntry(
+        action: SyncAction.pull,
+        when: started,
+        configId: config.id,
+        configName: config.name,
+        providerEmoji: config.provider.emoji,
+        success: false,
+        error: e.toString(),
+      ));
+      rethrow;
     } finally {
       client.close();
     }

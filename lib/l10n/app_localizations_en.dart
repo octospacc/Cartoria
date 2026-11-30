@@ -2274,4 +2274,68 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get richEditorBackgroundColor => 'Background color';
+
+  @override
+  String get richEditorHeading1 => 'Heading 1';
+
+  @override
+  String get richEditorHeading2 => 'Heading 2';
+
+  @override
+  String get richEditorHeading3 => 'Heading 3';
+
+  @override
+  String get richEditorCodeBlock => 'Code block';
+
+  @override
+  String get editorCustomColor => 'Custom colour';
+
+  @override
+  String get editorHexColor => 'Hex colour';
+
+  @override
+  String get spaceStatsQuoting => 'Posts quoting';
+
+  @override
+  String get spaceStatsQuoted => 'Posts quoted';
+
+  @override
+  String activitySyncPushDone(Object config) {
+    return 'Pushed \"$config\"';
+  }
+
+  @override
+  String activitySyncPushFailed(Object config) {
+    return 'Push to \"$config\" failed';
+  }
+
+  @override
+  String activitySyncPullDone(Object config) {
+    return 'Pulled \"$config\"';
+  }
+
+  @override
+  String activitySyncPullFailed(Object config) {
+    return 'Pull from \"$config\" failed';
+  }
+
+  @override
+  String activityCreatedN(Object count) {
+    return '$count created';
+  }
+
+  @override
+  String activityUpdatedN(Object count) {
+    return '$count updated';
+  }
+
+  @override
+  String activityDeletedN(Object count) {
+    return '$count deleted';
+  }
+
+  @override
+  String activityOffloadedN(Object count) {
+    return '$count offloaded';
+  }
 }

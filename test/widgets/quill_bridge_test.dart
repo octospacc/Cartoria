@@ -31,6 +31,29 @@ void main() {
     });
   });
 
+  group('code block preservation', () {
+    test('multi-line <pre> survives round-trip', () {
+      const html = '<pre>line1\nline2\nline3</pre>';
+      final ctrl = quillFromHtml(html);
+      final plaintext = quillToPlaintext(ctrl);
+      expect(plaintext, contains('line1'));
+      expect(plaintext, contains('line2'));
+      expect(plaintext, contains('line3'));
+      // Newlines between the lines must survive.
+      expect(plaintext.split('\n').length, greaterThanOrEqualTo(3));
+    });
+
+    test('re-emitting produces multi-line <pre>', () {
+      const html = '<pre>a\nb</pre>';
+      final ctrl = quillFromHtml(html);
+      final out = quillToHtml(ctrl);
+      expect(out, contains('<pre'));
+      expect(out, contains('a'));
+      expect(out, contains('b'));
+      expect(out.split('\n').length, greaterThanOrEqualTo(2));
+    });
+  });
+
   group('inline code round-trip', () {
     test('single inline code tag preserved', () {
       final html = quillToHtml(quillFromHtml(

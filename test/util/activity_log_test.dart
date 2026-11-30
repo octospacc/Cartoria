@@ -1,15 +1,10 @@
 import 'package:Cartoria/data/models.dart';
-import 'package:Cartoria/data/sync/sync_config.dart';
+import 'package:Cartoria/data/sync/sync_log.dart';
 import 'package:Cartoria/util/activity_log.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 Space _space(String id, {String name = 'Space', String icon = '📓'}) =>
-    Space(
-      id: id,
-      name: name,
-      icon: icon,
-      createdAt: DateTime.utc(2025),
-    );
+    Space(id: id, name: name, icon: icon, createdAt: DateTime.utc(2025));
 
 Post _post(
   String id, {
@@ -38,33 +33,49 @@ DriveFile _file(String id, {String name = 'file.bin', DateTime? createdAt}) =>
       createdAt: createdAt ?? DateTime.utc(2025, 1, 1),
     );
 
-SyncConfig _config(
-  String id, {
-  String name = 'cfg',
-  SyncProviderKind provider = SyncProviderKind.github,
-  DateTime? lastSyncedAt,
+SyncLogEntry _logEntry({
+  SyncAction action = SyncAction.push,
+  DateTime? when,
+  String configId = 'c1',
+  String configName = 'cfg',
+  String providerEmoji = '🐙',
+  String? commitSha,
+  String? commitUrl,
+  int created = 0,
+  int updated = 0,
+  int deleted = 0,
+  int offloaded = 0,
+  bool success = true,
+  String? error,
 }) =>
-    SyncConfig(
-      id: id,
-      name: name,
-      provider: provider,
-      owner: 'o',
-      repo: 'r',
-      lastSyncedAt: lastSyncedAt,
+    SyncLogEntry(
+      action: action,
+      when: when ?? DateTime.utc(2025),
+      configId: configId,
+      configName: configName,
+      providerEmoji: providerEmoji,
+      commitSha: commitSha,
+      commitUrl: commitUrl,
+      created: created,
+      updated: updated,
+      deleted: deleted,
+      offloaded: offloaded,
+      success: success,
+      error: error,
     );
 
 List<ActivityEntry> _compute({
   List<Space> spaces = const [],
   Map<String, List<Post>> postsBySpace = const {},
   Map<String, List<DriveFile>> filesBySpace = const {},
-  List<SyncConfig> configs = const [],
+  List<SyncLogEntry> syncLog = const [],
   int maxEntries = 500,
 }) =>
     computeActivityFromData(
       spaces: spaces,
       postsBySpace: postsBySpace,
       filesBySpace: filesBySpace,
-      configs: configs,
+      syncLog: syncLog,
       maxEntries: maxEntries,
     );
 
@@ -77,7 +88,9 @@ void main() {
     test('one post → one postCreated entry', () {
       final out = _compute(
         spaces: [_space('s1', name: 'Notes')],
-        postsBySpace: {'s1': [_post('p1')]},
+        postsBySpace: {
+          's1': [_post('p1')],
+        },
       );
       expect(out, hasLength(1));
       expect(out.first.kind, ActivityKind.postCreated);
@@ -97,7 +110,6 @@ void main() {
         },
       );
       expect(out, hasLength(2));
-      // Newest first: the edit lands above the creation.
       expect(out[0].kind, ActivityKind.postEdited);
       expect(out[1].kind, ActivityKind.postCreated);
     });
@@ -105,7 +117,9 @@ void main() {
     test('un-edited post → only postCreated', () {
       final out = _compute(
         spaces: [_space('s1')],
-        postsBySpace: {'s1': [_post('p1')]},
+        postsBySpace: {
+          's1': [_post('p1')],
+        },
       );
       expect(out.where((e) => e.kind == ActivityKind.postEdited), isEmpty);
     });
@@ -123,53 +137,72 @@ void main() {
       expect(out.first.spaceName, 'Files');
     });
 
-    test('synced config → syncCompleted entry', () {
+    test('sync push → syncPush entry', () {
       final out = _compute(
-        configs: [
-          _config('c1',
-              name: 'Backup', lastSyncedAt: DateTime.utc(2025, 1, 10)),
+        syncLog: [
+          _logEntry(
+            action: SyncAction.push,
+            configName: 'Backup',
+            commitSha: 'abc123',
+            commitUrl: 'https://github.com/o/r/commit/abc123',
+            created: 1,
+            updated: 2,
+            deleted: 3,
+          ),
         ],
       );
       expect(out, hasLength(1));
-      expect(out.first.kind, ActivityKind.syncCompleted);
+      expect(out.first.kind, ActivityKind.syncPush);
       expect(out.first.configName, 'Backup');
       expect(out.first.syncProviderEmoji, '🐙');
+      expect(out.first.commitSha, 'abc123');
+      expect(out.first.externalUrl, 'https://github.com/o/r/commit/abc123');
+      expect(out.first.created, 1);
+      expect(out.first.updated, 2);
+      expect(out.first.deleted, 3);
+      expect(out.first.syncSuccess, isTrue);
     });
 
-    test('unsynced config → no entry', () {
+    test('sync pull → syncPull entry', () {
       final out = _compute(
-        configs: [_config('c1')],
+        syncLog: [
+          _logEntry(action: SyncAction.pull, configName: 'Backup'),
+        ],
       );
-      expect(out, isEmpty);
+      expect(out.first.kind, ActivityKind.syncPull);
     });
 
-    test('sorted newest-first', () {
+    test('failed sync carries error and no URL', () {
+      final out = _compute(
+        syncLog: [
+          _logEntry(
+            action: SyncAction.push,
+            configName: 'Backup',
+            success: false,
+            error: 'HTTP 500',
+          ),
+        ],
+      );
+      expect(out.first.syncSuccess, isFalse);
+      expect(out.first.syncError, 'HTTP 500');
+      expect(out.first.externalUrl, isNull);
+    });
+
+    test('sorted newest-first across kinds', () {
       final out = _compute(
         spaces: [_space('s1'), _space('s2')],
         postsBySpace: {
           's1': [_post('p1', createdAt: DateTime.utc(2025, 1, 1))],
           's2': [_post('p2', createdAt: DateTime.utc(2025, 2, 1))],
         },
+        syncLog: [
+          _logEntry(
+              action: SyncAction.push, when: DateTime.utc(2025, 3, 1)),
+        ],
       );
-      expect(out[0].postId, 'p2'); // newer
-      expect(out[1].postId, 'p1'); // older
-    });
-
-    test('edited entry sorts by editedAt, not createdAt', () {
-      final out = _compute(
-        spaces: [_space('s1')],
-        postsBySpace: {
-          's1': [
-            _post('old',
-                createdAt: DateTime.utc(2025, 1, 1),
-                editedAt: DateTime.utc(2025, 12, 1)),
-            _post('new', createdAt: DateTime.utc(2025, 6, 1)),
-          ],
-        },
-      );
-      // The edit (Dec) beats the fresh post (Jun).
-      expect(out.first.kind, ActivityKind.postEdited);
-      expect(out.first.postId, 'old');
+      expect(out[0].kind, ActivityKind.syncPush);
+      expect(out[1].postId, 'p2');
+      expect(out[2].postId, 'p1');
     });
 
     test('truncated to maxEntries', () {
@@ -183,64 +216,47 @@ void main() {
         maxEntries: 3,
       );
       expect(out, hasLength(3));
-      // Newest three: p9, p8, p7.
       expect(out.map((e) => e.postId), ['p9', 'p8', 'p7']);
     });
 
-    test('space icon propagated to entry', () {
+    test('space icon propagated', () {
       final out = _compute(
         spaces: [_space('s1', icon: '🚀')],
-        postsBySpace: {'s1': [_post('p1')]},
+        postsBySpace: {
+          's1': [_post('p1')],
+        },
       );
       expect(out.first.spaceIcon, '🚀');
     });
 
-    test('post preview falls back to title when body is empty', () {
+    test('post preview falls back to title', () {
       final out = _compute(
         spaces: [_space('s1')],
         postsBySpace: {
-          's1': [
-            _post('p1',
-                kind: PostKind.bookmark, title: 'A Site'),
-          ],
+          's1': [_post('p1', kind: PostKind.bookmark, title: 'T')],
         },
       );
-      expect(out.first.postPreview, 'A Site');
+      expect(out.first.postPreview, 'T');
     });
 
-    test('post preview falls back to url when title and body are empty', () {
+    test('post preview falls back to url', () {
       final out = _compute(
         spaces: [_space('s1')],
         postsBySpace: {
-          's1': [
-            _post('p1', kind: PostKind.bookmark, url: 'https://x.com'),
-          ],
+          's1': [_post('p1', kind: PostKind.bookmark, url: 'https://x.com')],
         },
       );
       expect(out.first.postPreview, 'https://x.com');
     });
 
-    test('bookmark entries carry postKindLabel "bookmark"', () {
+    test('bookmark carries postKindLabel "bookmark"', () {
       final out = _compute(
         spaces: [_space('s1')],
         postsBySpace: {
-          's1': [
-            _post('p1', kind: PostKind.bookmark, title: 'T'),
-          ],
+          's1': [_post('p1', kind: PostKind.bookmark, title: 'T')],
         },
       );
       expect(out.first.postKindLabel, 'bookmark');
-    });
-
-    test('gitlab config emoji is 🦊', () {
-      final out = _compute(
-        configs: [
-          _config('c1',
-              provider: SyncProviderKind.gitlab,
-              lastSyncedAt: DateTime.utc(2025)),
-        ],
-      );
-      expect(out.first.syncProviderEmoji, '🦊');
     });
   });
 }

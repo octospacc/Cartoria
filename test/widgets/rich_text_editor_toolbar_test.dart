@@ -21,15 +21,22 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
+    // Inline
     expect(find.byIcon(Icons.format_bold), findsOneWidget);
     expect(find.byIcon(Icons.format_italic), findsOneWidget);
     expect(find.byIcon(Icons.format_underline), findsOneWidget);
     expect(find.byIcon(Icons.format_strikethrough), findsOneWidget);
     expect(find.byIcon(Icons.code), findsOneWidget);
-    expect(find.byIcon(Icons.title), findsOneWidget);
+    // Headings as text labels
+    expect(find.text('H1'), findsOneWidget);
+    expect(find.text('H2'), findsOneWidget);
+    expect(find.text('H3'), findsOneWidget);
+    // Lists and code block
     expect(find.byIcon(Icons.format_list_numbered), findsOneWidget);
     expect(find.byIcon(Icons.format_list_bulleted), findsOneWidget);
     expect(find.byIcon(Icons.checklist), findsOneWidget);
+    expect(find.byIcon(Icons.data_object), findsOneWidget);
+    // Colors and clear
     expect(find.byIcon(Icons.format_color_text), findsOneWidget);
     expect(find.byIcon(Icons.format_color_fill), findsOneWidget);
     expect(find.byIcon(Icons.format_clear), findsOneWidget);
@@ -54,6 +61,26 @@ void main() {
     await tester.pumpAndSettle();
     final style = ctrl.getSelectionStyle();
     expect(style.attributes.containsKey('bold'), isTrue);
+    ctrl.dispose();
+  });
+
+  testWidgets('tapping H1 applies block header attribute', (tester) async {
+    final ctrl = quillFromHtml('<p>hello</p>');
+    await tester.pumpWidget(_wrap(
+      SizedBox(
+        height: 300,
+        child: RichTextEditor(controller: ctrl, expands: true),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    ctrl.updateSelection(
+      const TextSelection(baseOffset: 0, extentOffset: 0),
+      quill.ChangeSource.local,
+    );
+    await tester.tap(find.text('H1'));
+    await tester.pumpAndSettle();
+    final style = ctrl.getSelectionStyle();
+    expect(style.attributes.containsKey('header'), isTrue);
     ctrl.dispose();
   });
 }

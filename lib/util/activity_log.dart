@@ -1,8 +1,15 @@
 import '../data/models.dart';
 import '../data/store.dart';
 import '../data/sync/sync_config.dart';
+import '../data/sync/sync_log.dart';
 
-enum ActivityKind { postCreated, postEdited, fileUploaded, syncCompleted }
+enum ActivityKind {
+  postCreated,
+  postEdited,
+  fileUploaded,
+  syncPush,
+  syncPull,
+}
 
 class ActivityEntry {
   final ActivityKind kind;
@@ -10,12 +17,20 @@ class ActivityEntry {
   final String? spaceId;
   final String? spaceName;
   final String? spaceIcon;
-  final String? postKindLabel; // "note"/"bookmark" — resolved by UI
+  final String? postKindLabel;
   final String? postPreview;
   final String? postId;
   final String? fileName;
   final String? configName;
   final String? syncProviderEmoji;
+  final String? commitSha;
+  final String? externalUrl;
+  final int created;
+  final int updated;
+  final int deleted;
+  final int offloaded;
+  final bool syncSuccess;
+  final String? syncError;
 
   const ActivityEntry({
     required this.kind,
@@ -29,23 +44,24 @@ class ActivityEntry {
     this.fileName,
     this.configName,
     this.syncProviderEmoji,
+    this.commitSha,
+    this.externalUrl,
+    this.created = 0,
+    this.updated = 0,
+    this.deleted = 0,
+    this.offloaded = 0,
+    this.syncSuccess = true,
+    this.syncError,
   });
 }
 
-/// Computes a derived activity feed from existing store data.
-///
-/// Stateless: nothing is persisted. Every call recalculates from the
-/// current in-memory cache. Sorted newest-first and truncated to a
-/// fixed maximum so a large vault doesn't produce a multi-thousand-item
-/// list. Intended for debugging ("what happened, in what order") rather
-/// than as an audit trail.
 /// Pure version of [computeActivity]. Takes raw lists instead of a
 /// [VaultStore] so it can be unit-tested without a store.
 List<ActivityEntry> computeActivityFromData({
   required List<Space> spaces,
   required Map<String, List<Post>> postsBySpace,
   required Map<String, List<DriveFile>> filesBySpace,
-  required List<SyncConfig> configs,
+  required List<SyncLogEntry> syncLog,
   int maxEntries = 500,
 }) {
   final out = <ActivityEntry>[];
@@ -87,15 +103,23 @@ List<ActivityEntry> computeActivityFromData({
     }
   }
 
-  for (final config in configs) {
-    if (config.lastSyncedAt != null) {
-      out.add(ActivityEntry(
-        kind: ActivityKind.syncCompleted,
-        when: config.lastSyncedAt!,
-        configName: config.name,
-        syncProviderEmoji: config.provider.emoji,
-      ));
-    }
+  for (final entry in syncLog) {
+    out.add(ActivityEntry(
+      kind: entry.action == SyncAction.push
+          ? ActivityKind.syncPush
+          : ActivityKind.syncPull,
+      when: entry.when,
+      configName: entry.configName,
+      syncProviderEmoji: entry.providerEmoji,
+      commitSha: entry.commitSha,
+      externalUrl: entry.commitUrl,
+      created: entry.created,
+      updated: entry.updated,
+      deleted: entry.deleted,
+      offloaded: entry.offloaded,
+      syncSuccess: entry.success,
+      syncError: entry.error,
+    ));
   }
 
   out.sort((a, b) => b.when.compareTo(a.when));
@@ -117,7 +141,7 @@ List<ActivityEntry> computeActivity(
     filesBySpace: {
       for (final s in store.spaces) s.id: store.filesForSpace(s.id),
     },
-    configs: store.syncConfigs,
+    syncLog: store.syncLog,
     maxEntries: maxEntries,
   );
 }

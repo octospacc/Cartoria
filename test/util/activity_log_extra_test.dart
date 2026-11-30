@@ -30,7 +30,7 @@ void main() {
           's2': [_post('p2', createdAt: DateTime.utc(2025, 4, 1))],
         },
         filesBySpace: const {},
-        configs: const [],
+        syncLog: const [],
       );
       expect(out.map((e) => e.postId).toList(), ['p2', 'p1']);
     });
@@ -51,7 +51,7 @@ void main() {
             ),
           ],
         },
-        configs: const [],
+        syncLog: const [],
       );
       expect(out.map((e) => e.kind).toList(), [
         ActivityKind.postCreated,
@@ -64,7 +64,7 @@ void main() {
         spaces: [_space('s1')],
         postsBySpace: {'s1': []},
         filesBySpace: {'s1': []},
-        configs: const [],
+        syncLog: const [],
       );
       expect(out, isEmpty);
     });
@@ -76,7 +76,7 @@ void main() {
           's1': [_post('p1')],
         },
         filesBySpace: const {},
-        configs: const [],
+        syncLog: const [],
       );
       expect(out, hasLength(1));
       expect(out.first.spaceId, 's1');
@@ -89,19 +89,10 @@ void main() {
           's1': [_post('p1')],
         },
         filesBySpace: const {},
-        configs: const [],
+        syncLog: const [],
         maxEntries: 0,
       );
       expect(out, isEmpty);
-    });
-  });
-
-  group('ActivityEntry fields', () {
-    test('syncCompleted carries provider emoji', () {
-      // (import SyncProviderKind + SyncConfig in the file's import block)
-      // See prior activity_log_test.dart — duplicate the emoji assertion
-      // here for symmetry.
-      expect(true, isTrue);
     });
   });
 }

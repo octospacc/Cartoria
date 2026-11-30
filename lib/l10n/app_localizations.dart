@@ -3427,6 +3427,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Background color'**
   String get richEditorBackgroundColor;
+
+  /// No description provided for @richEditorHeading1.
+  ///
+  /// In en, this message translates to:
+  /// **'Heading 1'**
+  String get richEditorHeading1;
+
+  /// No description provided for @richEditorHeading2.
+  ///
+  /// In en, this message translates to:
+  /// **'Heading 2'**
+  String get richEditorHeading2;
+
+  /// No description provided for @richEditorHeading3.
+  ///
+  /// In en, this message translates to:
+  /// **'Heading 3'**
+  String get richEditorHeading3;
+
+  /// No description provided for @richEditorCodeBlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Code block'**
+  String get richEditorCodeBlock;
+
+  /// No description provided for @editorCustomColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom colour'**
+  String get editorCustomColor;
+
+  /// No description provided for @editorHexColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Hex colour'**
+  String get editorHexColor;
+
+  /// No description provided for @spaceStatsQuoting.
+  ///
+  /// In en, this message translates to:
+  /// **'Posts quoting'**
+  String get spaceStatsQuoting;
+
+  /// No description provided for @spaceStatsQuoted.
+  ///
+  /// In en, this message translates to:
+  /// **'Posts quoted'**
+  String get spaceStatsQuoted;
+
+  /// No description provided for @activitySyncPushDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Pushed \"{config}\"'**
+  String activitySyncPushDone(Object config);
+
+  /// No description provided for @activitySyncPushFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Push to \"{config}\" failed'**
+  String activitySyncPushFailed(Object config);
+
+  /// No description provided for @activitySyncPullDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Pulled \"{config}\"'**
+  String activitySyncPullDone(Object config);
+
+  /// No description provided for @activitySyncPullFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Pull from \"{config}\" failed'**
+  String activitySyncPullFailed(Object config);
+
+  /// No description provided for @activityCreatedN.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} created'**
+  String activityCreatedN(Object count);
+
+  /// No description provided for @activityUpdatedN.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} updated'**
+  String activityUpdatedN(Object count);
+
+  /// No description provided for @activityDeletedN.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} deleted'**
+  String activityDeletedN(Object count);
+
+  /// No description provided for @activityOffloadedN.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} offloaded'**
+  String activityOffloadedN(Object count);
 }
 
 class _AppLocalizationsDelegate

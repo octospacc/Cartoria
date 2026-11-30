@@ -72,6 +72,12 @@ class SpaceStatsDialog extends StatelessWidget {
                         label: l.spaceStatsReplies,
                         value: '${s.replies}',
                       ),
+                      _StatRow(
+                          label: l.spaceStatsQuoting,
+                          value: '${s.postsQuoting}'),
+                      _StatRow(
+                          label: l.spaceStatsQuoted,
+                          value: '${s.postsQuoted}'),
                     ],
                   ),
                   const Divider(height: 24),
