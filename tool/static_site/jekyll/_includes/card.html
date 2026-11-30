@@ -8,6 +8,7 @@
 {% assign icon_val = post.space_icon_value | default: space_name | slice: 0, 1 | upcase %}
 {% assign parent = post.thread_parent %}
 {% assign reply_count = post.reply_count | default: 0 %}
+{% assign quote_count = post.quote_count | default: 0 %}
 <article class="md-card {% if is_focused %}md-card--focused{% endif %}" data-kind="{{ kind }}" data-search="{{ post.title | escape }} {{ space_name | escape }} {{ kind }} {{ post.tags | join: ' ' | escape }} {{ post.content | strip_html | escape }}">
   {% if show_parent and parent %}
     {% assign p_space = parent.space_name | default: "Thread" %}
@@ -68,6 +69,12 @@
       <div class="md-card-footer">
         <span class="md-entry-id">{{ post.slug }}</span>
         <div class="md-card-actions">
+          {% if quote_count > 0 %}
+            <a class="md-text-btn" href="{{ post.url }}#quotes">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17h3l2-4V7H5v6h3zm8 0h3l2-4V7h-6v6h3z"/></svg>
+              <span>{{ quote_count }} {% if quote_count == 1 %}quote{% else %}quotes{% endif %}</span>
+            </a>
+          {% endif %}
           {% if reply_count > 0 %}
             <a class="md-text-btn" href="{{ post.url }}#thread">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z"/></svg>

@@ -1,23 +1,25 @@
 #!/usr/bin/env python3
 """Convert a Cartoria vault (or single space) into a unified static site
-source directory compatible with BOTH Hugo and Jekyll simultaneously,
-using the Material 3 Cartoria theme in tool/static_site/.
+source directory compatible with BOTH Hugo and Jekyll simultaneously.
 
 Usage:
-    static_site.py <vault-or-space-dir> <output-dir>
+    static_site.py <vault-or-space-dir> <output-dir> [--theme <name>] [--theme-dir <path>] [--themes-dir <dir>]
 """
 
 from __future__ import annotations
 
+import argparse
 import html
 import json
 import mimetypes
+import os
 import re
 import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 from urllib.parse import quote as url_quote
 from urllib.parse import unquote as url_unquote
 
@@ -27,11 +29,19 @@ IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif", ".ico")
 VIDEO_EXTS = (".mp4", ".webm", ".mov", ".ogv", ".m4v")
 AUDIO_EXTS = (".mp3", ".ogg", ".wav", ".flac", ".m4a", ".opus")
 
-# Common Material Symbols / Material Icons names -> 24x24 SVG path data
+UUID_RE = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    re.IGNORECASE,
+)
+
+PARENT_KEYS = frozenset(
+    {"reply_to", "replyTo", "in_reply_to", "inReplyTo", "parent", "parent_id", "parentId"}
+)
+
 MATERIAL_ICON_PATHS: dict[str, str] = {
     "folder": "M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z",
     "book": "M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 4h5v8l-2.5-1.5L6 12V4z",
-    "auto_stories": "M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-1zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z",
+    "auto_stories": "M21 5c-1.11-.35-2.33-.5-3.5-.5-1.95 0-4.05.4-5.5 1.5-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5 1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5V6c-.6-.45-1.25-.75-2-2zm0 13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5V8c1.35-.85 3.8-1.5 5.5-1.5 1.2 0 2.4.15 3.5.5v11.5z",
     "bookmark": "M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z",
     "chat": "M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z",
     "forum": "M21 6h-2v9H6v2c0 .55.45 1 1 1h11l4 4V7c0-.55-.45-1-1-1zm-4 6V3c0-.55-.45-1-1-1H3c-.55 0-1 .45-1 1v14l4-4h10c.55 0 1-.45 1-1z",
@@ -111,7 +121,6 @@ def _esc(s: Any) -> str:
 
 
 def encode_public_path(rel_posix: str) -> str:
-    """URL-encodes individual path segments while keeping '/' intact."""
     parts = [url_quote(p) for p in rel_posix.split("/") if p]
     return "/".join(parts)
 
@@ -144,8 +153,6 @@ def format_display_date(raw: str) -> str:
 
 
 def read_space_meta(space_dir: Path) -> dict[str, Any] | None:
-    """Returns the space metadata dict, or None if this isn't a space
-    directory. Reads space.json first, falls back to space.html."""
     json_path = space_dir / "space.json"
     if json_path.exists():
         try:
@@ -160,8 +167,6 @@ def read_space_meta(space_dir: Path) -> dict[str, Any] | None:
 
 
 def find_entries_dir(space_dir: Path) -> Path | None:
-    """Returns the entries directory (current) or posts directory
-    (legacy), whichever exists."""
     for name in ("entries", "posts"):
         d = space_dir / name
         if d.exists() and d.is_dir():
@@ -170,7 +175,6 @@ def find_entries_dir(space_dir: Path) -> Path | None:
 
 
 def derive_title(meta: dict[str, Any], body: str) -> tuple[str, bool]:
-    """Returns (display_title, has_explicit_title)."""
     pid = str(meta.get("id") or "").strip()
     explicit = str(meta.get("title") or "").strip()
     if explicit and explicit != pid:
@@ -189,8 +193,6 @@ def derive_title(meta: dict[str, Any], body: str) -> tuple[str, bool]:
 
 
 def detect_media_kind(url: str, mime: str, disk_path: Path | None) -> str:
-    """Returns 'image', 'video', 'audio', or 'file' using MIME type, file
-    extension, and magic bytes on disk (for extensionless blobs)."""
     m = (mime or "").lower()
     if m.startswith("image/"):
         return "image"
@@ -241,9 +243,6 @@ def detect_media_kind(url: str, mime: str, disk_path: Path | None) -> str:
 
 
 def build_drive_index(space_dir: Path) -> dict[str, Any]:
-    """Indexes every file inside `<space_dir>/drive` (and `<space_dir>/files`
-    or `<space_dir>/media` if present) by relative path, basename, and stem so
-    any link or attachment reference resolves accurately."""
     by_rel: dict[str, tuple[str, Path]] = {}
     by_name: dict[str, tuple[str, Path]] = {}
     by_stem: dict[str, tuple[str, Path]] = {}
@@ -257,7 +256,6 @@ def build_drive_index(space_dir: Path) -> dict[str, Any]:
                 if not f.is_file():
                     continue
                 rel = f.relative_to(d).as_posix()
-                # Prefix with folder_name only if not the primary 'drive' folder
                 target_rel = rel if folder_name == "drive" else f"{folder_name}/{rel}"
                 by_rel[target_rel] = (target_rel, f)
                 by_rel[target_rel.lower()] = (target_rel, f)
@@ -280,20 +278,17 @@ def resolve_drive_file(
     drive_index: dict[str, Any],
     allow_bare_name: bool = True,
 ) -> tuple[str, Path | None, str]:
-    """Resolves a drive/file reference to `(public_url, disk_path, display_name)`.
-    Returns `('', None, '')` if `raw_ref` is not a local drive/file reference."""
     cleaned = html.unescape(raw_ref or "").strip()
     if not cleaned:
         return "", None, ""
     if cleaned.startswith(("http://", "https://", "data:", "blob:", "mailto:", "tel:", "#")):
-        return cleaned, None, Path(cleaned).name
+        return cleaned, None, Path(url_unquote(urlparse(cleaned).path)).name
 
     decoded = url_unquote(cleaned)
     has_drive_marker = bool(
         re.search(r"(?:^|/)(?:drive|files|media|attachments)/", decoded, re.IGNORECASE)
     )
 
-    # Extract path after drive/ (handles ../drive/..., ./drive/..., /drive/..., cartoria://.../drive/...)
     if has_drive_marker:
         rel = re.split(
             r"(?:^|/)(?:drive|files|media|attachments)/",
@@ -306,7 +301,6 @@ def resolve_drive_file(
             return "", None, ""
         rel = re.sub(r"^(?:\.\./|\./|/)+", "", decoded)
 
-    # Strip <space_slug>/ prefix if present
     if rel.startswith(f"{space_slug}/"):
         rel = rel[len(space_slug) + 1 :]
     rel = rel.lstrip("/")
@@ -332,7 +326,6 @@ def resolve_drive_file(
         return public_url, disk_path, disk_path.name
 
     if has_drive_marker:
-        # Even if file is missing on disk, normalize URL cleanly
         public_url = f"/drive/{space_slug}/{encode_public_path(rel)}"
         return public_url, None, Path(rel).name
 
@@ -345,12 +338,6 @@ def resolve_space_icon(
     space_slug: str,
     drive_index: dict[str, Any],
 ) -> dict[str, str]:
-    """Determines the space's icon representation:
-    - {'type': 'image', 'value': '/drive/<slug>/...', 'copy_src': '...'}
-    - {'type': 'emoji', 'value': '🚀'}
-    - {'type': 'svg',   'value': '<svg path d>'}
-    - {'type': 'letter','value': 'M'}
-    """
     name = str(space_meta.get("name") or space_dir.name).strip()
     fallback_letter = (name[:1] or "S").upper()
 
@@ -366,7 +353,6 @@ def resolve_space_icon(
                 raw_icon = sub
                 break
 
-    # If no explicit icon in metadata, check for common icon files in space_dir
     if not raw_icon:
         for candidate in (
             "icon.png", "icon.jpg", "icon.jpeg", "icon.webp", "icon.svg",
@@ -379,18 +365,15 @@ def resolve_space_icon(
     if not raw_icon:
         return {"type": "letter", "value": fallback_letter, "copy_src": "", "copy_dest": ""}
 
-    # 1. External or data URI image
     if raw_icon.startswith(("http://", "https://", "data:")):
         return {"type": "image", "value": raw_icon, "copy_src": "", "copy_dest": ""}
 
-    # 2. Image file in drive_index
     pub_url, disk_path, _ = resolve_drive_file(
         raw_icon, space_slug, drive_index, allow_bare_name=True
     )
     if pub_url and disk_path is not None:
         return {"type": "image", "value": pub_url, "copy_src": "", "copy_dest": ""}
 
-    # 3. Image file directly inside space_dir (e.g. <space_dir>/icon.png)
     rel_clean = re.sub(r"^(?:\.\./|\./|/)+", "", url_unquote(raw_icon))
     direct_file = space_dir / rel_clean
     if direct_file.is_file():
@@ -402,7 +385,6 @@ def resolve_space_icon(
             "copy_dest": dest_rel,
         }
 
-    # 4. Known Material Icon identifier (e.g. "auto_stories", "folder", "rocket_launch")
     norm_icon_name = raw_icon.lower().replace("-", "_").strip()
     if norm_icon_name in MATERIAL_ICON_PATHS:
         return {
@@ -412,322 +394,133 @@ def resolve_space_icon(
             "copy_dest": "",
         }
 
-    # 5. Emoji or short symbol (contains non-ASCII characters or short symbol, not an ASCII word)
     if any(ord(ch) > 127 for ch in raw_icon) and len(raw_icon) <= 12:
         return {"type": "emoji", "value": raw_icon, "copy_src": "", "copy_dest": ""}
 
     return {"type": "letter", "value": fallback_letter, "copy_src": "", "copy_dest": ""}
 
 
-def rewrite_body_links(
-    html_body: str,
-    space_slug: str,
-    drive_index: dict[str, Any],
-    entry_lookup: dict[str, dict[str, Any]],
-) -> str:
-    """Rewrites all file/drive links to /drive/<space-slug>/... and resolves
-    internal links to other Cartoria entries to /<space>/<id>/."""
-
-    def _rewrite_attr(match: re.Match[str]) -> str:
-        attr, quote, target = match.group(1), match.group(2), match.group(3)
-        stripped = html.unescape(target).strip()
-        if stripped.startswith(("http://", "https://", "data:", "blob:", "mailto:", "tel:", "#")):
-            return match.group(0)
-
-        base, suffix = stripped, ""
-        for sep in ("#", "?"):
-            if sep in base:
-                idx = base.index(sep)
-                suffix = base[idx:] + suffix
-                base = base[:idx]
-
-        # 1. Try resolving as a local drive/attachment file (with or without drive/ prefix)
-        pub_url, disk_path, _ = resolve_drive_file(
-            base, space_slug, drive_index, allow_bare_name=True
-        )
-        if pub_url and (
-            disk_path is not None
-            or re.search(r"(?:^|/)(?:drive|files|media|attachments)/", base, re.IGNORECASE)
-        ):
-            return f"{attr}={quote}{pub_url}{suffix}{quote}"
-
-        # 2. Try resolving href as another Cartoria entry (<id>.html or <space>/<id>)
-        if attr.lower() == "href":
-            clean_base = base.rstrip("/")
-            stem = Path(clean_base).stem
-            target_entry = entry_lookup.get(stem)
-            if target_entry and (
-                clean_base.endswith(".html")
-                or clean_base == stem
-                or "/entries/" in clean_base
-                or "/posts/" in clean_base
-            ):
-                return f"{attr}={quote}{target_entry['permalink']}{suffix}{quote}"
-
-        return match.group(0)
-
-    return re.sub(
-        r'\b(src|href|poster)=(["\'])([^"\']+)\2',
-        _rewrite_attr,
-        html_body,
-        flags=re.IGNORECASE,
-    )
-
-
-def normalize_attachments(
-    meta: dict[str, Any],
-    space_slug: str,
-    drive_index: dict[str, Any],
-) -> list[dict[str, str]]:
-    """Extracts attachments from Cartoria metadata across `attachments`,
-    `files`, `media`, `attachment`, or `file` keys."""
-    raw_items: list[Any] = []
-    for key in ("attachments", "files", "media", "attachment", "file"):
-        val = meta.get(key)
-        if isinstance(val, list):
-            raw_items.extend(val)
-        elif isinstance(val, (str, dict)):
-            raw_items.append(val)
-
-    normalized: list[dict[str, str]] = []
-    seen_urls: set[str] = set()
-
-    for item in raw_items:
-        if isinstance(item, str):
-            candidates = [item.strip()]
-            name = Path(url_unquote(item.strip())).name
-            mime = ""
-            alt = name
-        elif isinstance(item, dict):
-            candidates = [
-                str(item.get(k) or "").strip()
-                for k in ("path", "file", "src", "url", "href", "uri", "drivePath", "drive_path", "id", "filename", "name")
-                if str(item.get(k) or "").strip()
-            ]
-            name = str(item.get("name") or item.get("filename") or item.get("title") or "").strip()
-            mime = str(item.get("mime") or item.get("mimeType") or item.get("type") or item.get("mimetype") or "").lower()
-            alt = str(item.get("alt") or item.get("caption") or name).strip()
-        else:
-            continue
-
-        if not candidates:
-            continue
-
-        public_url = ""
-        disk_path: Path | None = None
-        resolved_name = ""
-
-        # First pass: prefer candidates that match an actual file in drive_index
-        for cand in candidates:
-            u, dp, dn = resolve_drive_file(cand, space_slug, drive_index, allow_bare_name=True)
-            if u and (dp is not None or u.startswith(("http://", "https://", "data:"))):
-                public_url, disk_path, resolved_name = u, dp, dn
-                break
-
-        # Second pass: fallback to normalized path even if file isn't on disk
-        if not public_url:
-            for cand in candidates:
-                u, dp, dn = resolve_drive_file(cand, space_slug, drive_index, allow_bare_name=True)
-                if u:
-                    public_url, disk_path, resolved_name = u, dp, dn
-                    break
-
-        if not public_url or public_url in seen_urls:
-            continue
-        seen_urls.add(public_url)
-
-        final_name = name or resolved_name or Path(url_unquote(public_url)).name
-        media_kind = detect_media_kind(public_url, mime, disk_path)
-
-        normalized.append(
-            {
-                "url": public_url,
-                "name": final_name,
-                "mime": mime,
-                "alt": alt or final_name,
-                "media_kind": media_kind,
-            }
-        )
-
-    return normalized
-
-
-def collect_linked_drive_media(
-    body_html: str,
-    space_slug: str,
-    drive_index: dict[str, Any],
-    already_tracked: set[str],
-) -> list[dict[str, str]]:
-    """Finds image/video/audio files in /drive/ that were linked via <a href="...">
-    in body HTML without an inline <img>/<video>/<audio>, so they render visibly."""
-    extra: list[dict[str, str]] = []
-    for match in re.finditer(
-        r'<a\b[^>]*\bhref=(["\'])(/drive/[^"\']+)\1[^>]*>(.*?)</a>',
-        body_html,
-        flags=re.IGNORECASE | re.DOTALL,
-    ):
-        url = match.group(2)
-        if url in already_tracked:
-            continue
-        if re.search(
-            rf'<(?:img|video|audio|source)\b[^>]*\bsrc=(["\']){re.escape(url)}\1',
-            body_html,
-            re.IGNORECASE,
-        ):
-            continue
-
-        _, disk_path, resolved_name = resolve_drive_file(
-            url, space_slug, drive_index, allow_bare_name=True
-        )
-        media_kind = detect_media_kind(url, "", disk_path)
-        if media_kind in ("image", "video", "audio"):
-            label = strip_html(match.group(3)) or resolved_name or Path(url_unquote(url)).name
-            already_tracked.add(url)
-            extra.append(
-                {
-                    "url": url,
-                    "name": resolved_name or Path(url_unquote(url)).name,
-                    "mime": "",
-                    "alt": label,
-                    "media_kind": media_kind,
-                }
-            )
-    return extra
-
-
-def render_attachments_html(attachments: list[dict[str, str]], existing_body: str) -> str:
-    """Renders visible Material-styled HTML media blocks for attachments not
-    already embedded as <img>/<video>/<audio> in body."""
-    blocks: list[str] = []
-    for att in attachments:
-        url = att["url"]
-        name = att["name"] or Path(url_unquote(url)).name
-        alt = att["alt"] or name
-        kind = att["media_kind"]
-
-        if re.search(
-            rf'<(?:img|video|audio|source)\b[^>]*\bsrc=(["\']){re.escape(url)}\1',
-            existing_body,
-            re.IGNORECASE,
-        ):
-            continue
-
-        if kind == "image":
-            blocks.append(
-                f'<figure class="md-attachment">'
-                f'<a href="{_esc(url)}" target="_blank" rel="noopener">'
-                f'<img src="{_esc(url)}" alt="{_esc(alt)}" loading="lazy">'
-                f"</a>"
-                f"</figure>"
-            )
-        elif kind == "video":
-            blocks.append(
-                f'<figure class="md-attachment">'
-                f'<video controls preload="metadata" src="{_esc(url)}"></video>'
-                f"</figure>"
-            )
-        elif kind == "audio":
-            blocks.append(
-                f'<figure class="md-attachment">'
-                f'<audio controls preload="metadata" src="{_esc(url)}"></audio>'
-                f"</figure>"
-            )
-        else:
-            blocks.append(
-                f'<a class="md-file-chip" href="{_esc(url)}">'
-                f'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 6v11.5a4 4 0 0 1-8 0V5a2.5 2.5 0 0 1 5 0v10.5a1 1 0 0 1-2 0V6H10v9.5a2.5 2.5 0 0 0 5 0V5a4 4 0 0 0-8 0v12.5a5.5 5.5 0 0 0 11 0V6h-1.5z"/></svg>'
-                f"<span>{_esc(name)}</span>"
-                f"</a>"
-            )
-    return "\n".join(blocks)
-
-
-def clean_entry_id(raw_val: str) -> str:
-    """Extracts an entry ID from a raw ID, path, or cartoria:// URI."""
-    val = raw_val.strip().rstrip("/")
+def parse_ref_target(raw_val: str) -> tuple[str, str, str]:
+    """Parses any entry reference (ID, `<space>/<id>`, `cartoria://...`,
+    `../<space>/entries/<id>.html`, `#<id>`, `[[...]]`, or URL) into
+    `(space_hint, entry_id, external_url)`."""
+    val = html.unescape(raw_val or "").strip()
     if not val:
-        return ""
-    for sep in ("#", "?"):
-        if sep in val:
-            val = val.split(sep, 1)[0]
-    if "/" in val:
-        val = val.rsplit("/", 1)[-1]
-    if val.endswith(".html"):
-        val = val[:-5]
-    return val
+        return "", "", ""
+
+    if val.startswith("[[") and val.endswith("]]"):
+        val = val[2:-2].split("|", 1)[0].strip()
+
+    if val.startswith(("http://", "https://")):
+        # Check if URL contains a UUID (e.g. local preview or self-hosted Cartoria link)
+        uuid_hits = UUID_RE.findall(val)
+        if uuid_hits:
+            return "", uuid_hits[-1], val
+        parsed = urlparse(val)
+        p_parts = [p for p in parsed.path.split("/") if p]
+        if len(p_parts) >= 2:
+            last = p_parts[-1][:-5] if p_parts[-1].endswith(".html") else p_parts[-1]
+            return p_parts[-2], last, val
+        return "", "", val
+
+    if val.startswith("#"):
+        frag = val[1:].strip()
+        if frag.endswith(".html"):
+            frag = frag[:-5]
+        return "", frag, ""
+
+    clean = val.rstrip("/")
+    query_str = ""
+    if "?" in clean:
+        clean, query_str = clean.split("?", 1)
+    if "#" in clean:
+        clean = clean.split("#", 1)[0]
+
+    if not clean and query_str:
+        qs = parse_qs(query_str)
+        for qk in ("id", "entry", "entry_id", "quote", "quote_id", "post"):
+            if qs.get(qk):
+                return parse_ref_target(qs[qk][0])
+
+    # Handle cartoria://spaces/<space>/entries/<id> or cartoria://<space>/<id> or entry:<id>
+    if "://" in clean:
+        clean = clean.split("://", 1)[1].strip("/")
+    elif clean.lower().startswith(("entry:", "post:", "quote:", "cartoria:")):
+        clean = clean.split(":", 1)[1].strip("/")
+
+    parts = [p for p in clean.split("/") if p and p not in (".", "..")]
+    if not parts:
+        return "", "", ""
+
+    last = parts[-1]
+    if last.endswith(".html"):
+        last = last[:-5]
+
+    stripped_date = re.sub(r"^\d{4}-\d{2}-\d{2}-", "", last)
+    entry_id = stripped_date or last
+
+    space_hint = ""
+    if len(parts) >= 3 and parts[-2] in ("entries", "posts"):
+        space_hint = parts[-3]
+    elif len(parts) >= 2 and parts[-2] not in ("entries", "posts", "spaces", "entry", "post"):
+        space_hint = parts[-2]
+
+    return space_hint, entry_id, ""
 
 
-def extract_ref_id_and_url(ref: Any) -> tuple[str, str, dict[str, Any]]:
-    """Extracts `(entry_id, external_url, raw_dict)` from any reply or quote ref."""
+def _coerce_id_str(val: Any) -> str:
+    if isinstance(val, str):
+        return val.strip()
+    if isinstance(val, dict):
+        for k in ("id", "slug", "name", "entry_id", "entryId", "space_id", "spaceId"):
+            v = val.get(k)
+            if isinstance(v, str) and v.strip():
+                return v.strip()
+    return ""
+
+
+def extract_ref_details(ref: Any) -> tuple[str, str, str, dict[str, Any]]:
+    """Extracts `(space_hint, entry_id, external_url, raw_dict)` from any reply or quote ref."""
     if not ref:
-        return "", "", {}
+        return "", "", "", {}
     if isinstance(ref, str):
-        val = ref.strip()
-        if val.startswith(("http://", "https://")):
-            return "", val, {}
-        return clean_entry_id(val), "", {}
+        sp, eid, ext = parse_ref_target(ref)
+        return sp, eid, ext, {}
     if isinstance(ref, dict):
+        space_hint = _coerce_id_str(
+            ref.get("space")
+            or ref.get("space_id")
+            or ref.get("spaceId")
+            or ref.get("space_slug")
+            or ref.get("spaceSlug")
+        )
+
         raw_id = ""
-        for key in ("id", "entry_id", "entryId", "entry", "post_id", "postId", "post", "target", "ref"):
-            v = str(ref.get(key) or "").strip()
-            if v and not v.startswith(("http://", "https://")):
-                raw_id = clean_entry_id(v)
+        for key in (
+            "id", "entry_id", "entryId", "entry",
+            "post_id", "postId", "post", "target", "ref",
+            "quote_id", "quoteId", "quoted_id", "quotedId",
+            "item", "object", "record",
+        ):
+            v = _coerce_id_str(ref.get(key))
+            if v:
+                sp2, eid2, _ = parse_ref_target(v)
+                raw_id = eid2
+                if sp2 and not space_hint:
+                    space_hint = sp2
                 break
+
         raw_url = str(ref.get("url") or ref.get("href") or ref.get("uri") or "").strip()
-        if not raw_id and raw_url and not raw_url.startswith(("http://", "https://")):
-            raw_id = clean_entry_id(raw_url)
-            raw_url = ""
-        return raw_id, raw_url, ref
-    return "", "", {}
+        if not raw_id and raw_url:
+            sp3, eid3, ext3 = parse_ref_target(raw_url)
+            raw_id = eid3
+            if sp3 and not space_hint:
+                space_hint = sp3
+            if not ext3:
+                raw_url = ""
 
-
-def collect_quote_refs(meta: dict[str, Any], raw_body: str) -> list[Any]:
-    """Finds all quote references in frontmatter or HTML body (supporting
-    snake_case, camelCase, lists, relation arrays, and HTML quote embeds)."""
-    refs: list[Any] = []
-
-    for key in (
-        "quote_of", "quoteOf", "quote", "quoted",
-        "quote_id", "quoteId", "quoted_id", "quotedId",
-        "quoted_entry", "quotedEntry", "quoted_post", "quotedPost",
-        "quotes",
-    ):
-        val = meta.get(key)
-        if isinstance(val, list):
-            refs.extend(val)
-        elif val:
-            refs.append(val)
-
-    for rel_key in ("relations", "links", "refs", "references"):
-        rel_list = meta.get(rel_key)
-        if isinstance(rel_list, list):
-            for item in rel_list:
-                if isinstance(item, dict):
-                    rtype = str(item.get("type") or item.get("rel") or item.get("kind") or "").lower()
-                    if "quote" in rtype:
-                        refs.append(item)
-
-    # Check HTML attributes like data-quote="..." or data-quote-id="..."
-    for m in re.finditer(
-        r'\bdata-quote(?:d|-id|-of|-entry|-post)?=(["\'])([^"\']+)\1',
-        raw_body,
-        flags=re.IGNORECASE,
-    ):
-        refs.append(m.group(2))
-
-    # If kind == "quote" and no explicit quote ref was found yet, inspect url or body entry links
-    kind = str(meta.get("kind") or "").strip().lower()
-    if kind == "quote" and not refs:
-        if meta.get("url"):
-            refs.append(meta["url"])
-        else:
-            for m in re.finditer(r'<a\b[^>]*\bhref=(["\'])([^"\']+)\1', raw_body, re.IGNORECASE):
-                href = m.group(2).strip()
-                if not re.search(r"(?:^|/)(?:drive|files|media|attachments)/", href, re.IGNORECASE):
-                    refs.append(href)
-                    break
-
-    return refs
+        return space_hint, raw_id, raw_url, ref
+    return "", "", "", {}
 
 
 def resolve_entry_ref(
@@ -735,33 +528,38 @@ def resolve_entry_ref(
     entry_lookup: dict[str, dict[str, Any]],
 ) -> dict[str, Any] | None:
     """Resolves a reply or quote reference against the global vault index
-    (supporting both same-space and cross-space entries, plus external URLs)."""
-    ref_id, ref_url, ref_dict = extract_ref_id_and_url(ref)
+    (supporting same-space, cross-space, UUID extraction, and external URLs)."""
+    space_hint, ref_id, ref_url, ref_dict = extract_ref_details(ref)
     if not ref_id and not ref_url:
         return None
-
-    space_hint = str(
-        ref_dict.get("space")
-        or ref_dict.get("space_id")
-        or ref_dict.get("spaceId")
-        or ref_dict.get("space_slug")
-        or ""
-    ).strip()
 
     target = None
     if space_hint and ref_id:
         target = (
-            entry_lookup.get(f"{slugify(space_hint)}/{ref_id}")
-            or entry_lookup.get(f"{space_hint}/{ref_id}")
+            entry_lookup.get(f"{space_hint}/{ref_id}")
+            or entry_lookup.get(f"{space_hint.lower()}/{ref_id.lower()}")
+            or entry_lookup.get(f"{slugify(space_hint)}/{ref_id}")
+            or entry_lookup.get(f"{slugify(space_hint)}/{ref_id.lower()}")
         )
     if target is None and ref_id:
-        target = entry_lookup.get(ref_id)
+        target = entry_lookup.get(ref_id) or entry_lookup.get(ref_id.lower())
+
+    if target is None:
+        raw_str = ref if isinstance(ref, str) else json.dumps(ref, ensure_ascii=False)
+        for uuid_hit in UUID_RE.findall(raw_str):
+            if uuid_hit in entry_lookup:
+                target = entry_lookup[uuid_hit]
+                break
+            if uuid_hit.lower() in entry_lookup:
+                target = entry_lookup[uuid_hit.lower()]
+                break
 
     if target is not None:
         return {
             "in_vault": True,
+            "is_exported": bool(target.get("is_exported", True)),
             "id": target["id"],
-            "url": target["permalink"],
+            "url": target["permalink"] if target.get("is_exported", True) else "",
             "space_name": target["space_name"],
             "space_slug": target["space_slug"],
             "space_icon_type": target["space_icon"]["type"],
@@ -775,11 +573,12 @@ def resolve_entry_ref(
             "thumb_url": target.get("thumb_url", ""),
         }
 
-    ext_space = str(ref_dict.get("space") or ref_dict.get("space_name") or "").strip()
+    ext_space = str(ref_dict.get("space") or ref_dict.get("space_name") or space_hint or "").strip()
     ext_title = str(ref_dict.get("title") or ref_url or ref_id).strip()
     ext_excerpt = str(ref_dict.get("excerpt") or ref_dict.get("text") or "").strip()
     return {
         "in_vault": False,
+        "is_exported": False,
         "id": ref_id,
         "url": ref_url,
         "space_name": ext_space,
@@ -797,9 +596,155 @@ def resolve_entry_ref(
     }
 
 
+def _scan_meta_for_entry_ids(
+    obj: Any,
+    entry_lookup: dict[str, dict[str, Any]],
+    own_id: str,
+    out_refs: list[Any],
+    current_key: str = "",
+) -> None:
+    """Recursively scans frontmatter metadata for any entry IDs / UUIDs
+    (outside `id` and `reply_to`/`parent`) so quotes stored under any field name
+    or nested object are always discovered."""
+    if current_key in PARENT_KEYS or current_key in {"id", "space_id", "spaceId"}:
+        return
+    if isinstance(obj, str):
+        for u in UUID_RE.findall(obj):
+            if u != own_id and (u in entry_lookup or u.lower() in entry_lookup):
+                out_refs.append(u)
+    elif isinstance(obj, list):
+        for item in obj:
+            _scan_meta_for_entry_ids(item, entry_lookup, own_id, out_refs, current_key)
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            _scan_meta_for_entry_ids(v, entry_lookup, own_id, out_refs, str(k))
+
+
+def collect_quote_refs(
+    meta: dict[str, Any],
+    raw_body: str,
+    entry_lookup: dict[str, dict[str, Any]],
+) -> list[Any]:
+    """Extracts quote references from frontmatter or HTML body across all
+    Cartoria schema variants (same-space and cross-space)."""
+    refs: list[Any] = []
+    own_id = str(meta.get("id") or "").strip()
+
+    quote_keys = (
+        "quote_of", "quoteOf", "quote", "quoted",
+        "quote_id", "quoteId", "quoted_id", "quotedId",
+        "quoted_entry", "quotedEntry", "quoted_post", "quotedPost",
+        "quote_entry", "quoteEntry", "quotes",
+        "quote_url", "quoteUrl", "quoted_url", "quotedUrl",
+        "repost_of", "repostOf", "reblog_of", "cite", "citation",
+    )
+
+    containers: list[dict[str, Any]] = [meta]
+    for wrapper_key in ("meta", "data", "embed", "card"):
+        sub = meta.get(wrapper_key)
+        if isinstance(sub, dict):
+            containers.append(sub)
+
+    for container in containers:
+        split_space = _coerce_id_str(
+            container.get("quote_space")
+            or container.get("quoteSpace")
+            or container.get("quoted_space")
+            or container.get("quotedSpace")
+        )
+
+        for key in quote_keys:
+            val = container.get(key)
+            if isinstance(val, list):
+                for item in val:
+                    if isinstance(item, str) and split_space and "/" not in item:
+                        refs.append({"space": split_space, "id": item})
+                    else:
+                        refs.append(item)
+            elif val:
+                if isinstance(val, str) and split_space and "/" not in val:
+                    refs.append({"space": split_space, "id": val})
+                else:
+                    refs.append(val)
+
+        for list_key in ("embeds", "attachments", "blocks", "items", "cards"):
+            items = container.get(list_key)
+            if isinstance(items, list):
+                for item in items:
+                    if isinstance(item, dict):
+                        itype = str(item.get("type") or item.get("kind") or "").lower()
+                        if itype in ("quote", "entry", "post", "record", "citation", "reference"):
+                            refs.append(item)
+                        elif any(
+                            k in item
+                            for k in ("entry_id", "entryId", "post_id", "postId", "quote_id", "quoteId")
+                        ):
+                            refs.append(item)
+                    elif isinstance(item, str):
+                        _, eid, _ = parse_ref_target(item)
+                        if eid and (eid in entry_lookup or eid.lower() in entry_lookup):
+                            refs.append(item)
+
+    for rel_key in ("relations", "links", "refs", "references", "mentions"):
+        rel_val = meta.get(rel_key)
+        if isinstance(rel_val, list):
+            for item in rel_val:
+                if isinstance(item, str):
+                    refs.append(item)
+                elif isinstance(item, dict):
+                    rtype = str(item.get("type") or item.get("rel") or item.get("kind") or "").lower()
+                    if not rtype or any(w in rtype for w in ("quote", "cite", "embed", "entry", "post", "mention")):
+                        refs.append(item)
+        elif isinstance(rel_val, dict):
+            for qk in ("quotes", "quote", "cited", "entries", "posts"):
+                sub = rel_val.get(qk)
+                if isinstance(sub, list):
+                    refs.extend(sub)
+                elif sub:
+                    refs.append(sub)
+
+    # Scan all remaining frontmatter values for vault entry UUIDs
+    _scan_meta_for_entry_ids(meta, entry_lookup, own_id, refs)
+
+    # Check HTML attributes (including custom tags like <cartoria-quote ...>)
+    for m in re.finditer(
+        r'\bdata-(?:quote(?:d|-id|-of|-entry|-post)?|entry-id|post-id|ref|target)=(["\'])([^"\']+)\1',
+        raw_body,
+        flags=re.IGNORECASE,
+    ):
+        refs.append(m.group(2))
+
+    for m in re.finditer(
+        r'<blockquote\b[^>]*\bcite=(["\'])([^"\']+)\1',
+        raw_body,
+        flags=re.IGNORECASE,
+    ):
+        refs.append(m.group(2))
+
+    # Wiki-links [[...]] or cartoria:// URIs anywhere in body
+    for m in re.finditer(r'\[\[([^\]]+)\]\]', raw_body):
+        refs.append(m.group(1))
+    for m in re.finditer(r'cartoria://[^\s"\'<>]+', raw_body, re.IGNORECASE):
+        refs.append(m.group(0))
+
+    # If kind == "quote" and no explicit quote field was matched, inspect fallback fields/links
+    kind = str(meta.get("kind") or "").strip().lower()
+    if kind == "quote" and not refs:
+        for fallback_key in ("parent", "parent_id", "parentId", "source", "target", "ref", "url"):
+            if meta.get(fallback_key):
+                refs.append(meta[fallback_key])
+                break
+        if not refs:
+            for m in re.finditer(r'<a\b[^>]*\bhref=(["\'])([^"\']+)\1', raw_body, re.IGNORECASE):
+                href = m.group(2).strip()
+                if not re.search(r"(?:^|/)(?:drive|files|media|attachments)/", href, re.IGNORECASE):
+                    refs.append(href)
+                    break
+
+    return refs
+
+
 def render_inline_space_icon(icon_type: str, icon_value: str) -> str:
-    """Renders the inner content of a space avatar (image, emoji, Material SVG,
-    or first-letter fallback)."""
     if icon_type == "image" and icon_value:
         return f'<img class="md-avatar-img" src="{_esc(icon_value)}" alt="" loading="lazy">'
     if icon_type == "emoji" and icon_value:
@@ -811,7 +756,7 @@ def render_inline_space_icon(icon_type: str, icon_value: str) -> str:
 
 def render_quote_card_html(quote_info: dict[str, Any] | None, current_space_slug: str) -> str:
     """Renders a Bluesky-style embedded Quote Card (supporting cross-space quotes
-    with space icon, space badge, excerpt, and image thumbnail)."""
+    with space icon, cross-space badge, excerpt, and image thumbnail)."""
     if not quote_info:
         return ""
 
@@ -870,6 +815,490 @@ def render_quote_card_html(quote_info: dict[str, Any] | None, current_space_slug
     return "\n".join(parts)
 
 
+def extract_bookmark_info(
+    meta: dict[str, Any],
+    raw_body: str,
+    space_slug: str,
+    drive_index: dict[str, Any],
+    attachments: list[dict[str, str]],
+) -> dict[str, str] | None:
+    kind = str(meta.get("kind") or "").strip().lower()
+
+    nested_dicts: list[dict[str, Any]] = []
+    for key in ("bookmark", "link", "preview", "embed", "card", "og", "openGraph", "metadata"):
+        val = meta.get(key)
+        if isinstance(val, dict):
+            nested_dicts.append(val)
+
+    url = ""
+    for k in ("url", "link", "bookmark", "href", "source_url", "canonical_url", "target_url"):
+        val = meta.get(k)
+        if isinstance(val, str) and val.strip():
+            url = val.strip()
+            break
+    if not url:
+        for d in nested_dicts:
+            for k in ("url", "href", "link", "canonical_url"):
+                val = d.get(k)
+                if isinstance(val, str) and val.strip():
+                    url = val.strip()
+                    break
+            if url:
+                break
+
+    if not url and kind == "bookmark":
+        m = re.search(r'<a\b[^>]*\bhref=(["\'])(https?://[^"\']+)\1', raw_body, re.IGNORECASE)
+        if m:
+            url = m.group(2).strip()
+
+    if not url:
+        return None
+
+    title = ""
+    for k in ("bookmark_title", "link_title", "og_title", "ogTitle", "title"):
+        val = meta.get(k)
+        if isinstance(val, str) and val.strip() and val.strip() != str(meta.get("id") or "").strip():
+            title = val.strip()
+            break
+    if not title:
+        for d in nested_dicts:
+            for k in ("title", "name", "og_title"):
+                val = d.get(k)
+                if isinstance(val, str) and val.strip():
+                    title = val.strip()
+                    break
+            if title:
+                break
+
+    description = ""
+    for k in (
+        "description", "summary", "excerpt", "subtitle",
+        "og_description", "ogDescription", "link_description", "bookmark_description",
+    ):
+        val = meta.get(k)
+        if isinstance(val, str) and val.strip():
+            description = strip_html(val.strip())
+            break
+    if not description:
+        for d in nested_dicts:
+            for k in ("description", "summary", "excerpt", "text", "og_description"):
+                val = d.get(k)
+                if isinstance(val, str) and val.strip():
+                    description = strip_html(val.strip())
+                    break
+            if description:
+                break
+
+    raw_image = ""
+    for k in (
+        "image", "image_url", "imageUrl",
+        "thumbnail", "thumbnail_url", "thumbnailUrl", "thumb",
+        "cover", "cover_image", "coverImage", "banner",
+        "preview_image", "previewImage", "og_image", "ogImage",
+    ):
+        val = meta.get(k)
+        if isinstance(val, str) and val.strip():
+            raw_image = val.strip()
+            break
+        if isinstance(val, dict):
+            sub = str(val.get("url") or val.get("src") or val.get("path") or "").strip()
+            if sub:
+                raw_image = sub
+                break
+    if not raw_image:
+        for d in nested_dicts:
+            for k in ("image", "image_url", "thumbnail", "thumb", "cover", "og_image"):
+                val = d.get(k)
+                if isinstance(val, str) and val.strip():
+                    raw_image = val.strip()
+                    break
+            if raw_image:
+                break
+
+    image_url = ""
+    if raw_image:
+        if raw_image.startswith(("http://", "https://", "data:")):
+            image_url = raw_image
+        else:
+            pub, _, _ = resolve_drive_file(raw_image, space_slug, drive_index, allow_bare_name=True)
+            image_url = pub
+    elif kind == "bookmark":
+        image_url = next((a["url"] for a in attachments if a["media_kind"] == "image"), "")
+
+    parsed = urlparse(url)
+    domain = parsed.netloc.removeprefix("www.") if parsed.netloc else url
+
+    return {
+        "url": url,
+        "domain": domain,
+        "title": title or domain or url,
+        "description": description,
+        "image": image_url,
+    }
+
+
+def render_bookmark_card_html(bm: dict[str, str]) -> str:
+    url = bm["url"]
+    domain = bm["domain"]
+    title = bm["title"]
+    desc = bm["description"]
+    image = bm["image"]
+
+    parts = [
+        f'<a class="md-bookmark-card" href="{_esc(url)}" target="_blank" rel="noopener noreferrer">'
+    ]
+    if image:
+        parts.append(
+            f'<div class="md-bookmark-image">'
+            f'<img src="{_esc(image)}" alt="{_esc(title)}" loading="lazy" '
+            f'onerror="this.parentElement.style.display=\'none\'">'
+            f"</div>"
+        )
+
+    parts.append('<div class="md-bookmark-body">')
+    parts.append(
+        '<div class="md-bookmark-meta">'
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/></svg>'
+        f'<span class="md-bookmark-domain">{_esc(domain)}</span>'
+        '<svg class="md-bookmark-ext" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg>'
+        "</div>"
+    )
+    if title:
+        parts.append(f'<div class="md-bookmark-title">{_esc(title)}</div>')
+    if desc:
+        parts.append(f'<p class="md-bookmark-desc">{_esc(desc)}</p>')
+    if title == domain or title == url:
+        parts.append(f'<div class="md-bookmark-url">{_esc(url)}</div>')
+    parts.append("</div>")
+    parts.append("</a>")
+    return "\n".join(parts)
+
+
+def rewrite_body_links_and_quotes(
+    html_body: str,
+    space_slug: str,
+    drive_index: dict[str, Any],
+    entry_lookup: dict[str, dict[str, Any]],
+    inline_quoted_keys: set[str],
+    discovered_quote_infos: list[dict[str, Any]],
+) -> str:
+    """Rewrites all file/drive links to /drive/<space-slug>/..., resolves
+    internal links to other Cartoria entries to /<space>/<id>/, and upgrades
+    inline quote blocks and entry links into rich quote cards."""
+
+    def _try_resolve_href_as_entry(href_val: str) -> dict[str, Any] | None:
+        cleaned = html.unescape(href_val or "").strip()
+        if not cleaned or cleaned.startswith(("data:", "blob:", "mailto:", "tel:")):
+            return None
+        if re.search(r"(?:^|/)(?:drive|files|media|attachments)/", cleaned, re.IGNORECASE):
+            return None
+        qi = resolve_entry_ref(cleaned, entry_lookup)
+        if qi and qi.get("in_vault"):
+            return qi
+        return None
+
+    # 1. Custom quote tags (<cartoria-quote .../>, <quote ...>, <entry-embed ...>)
+    def _replace_custom_quote_tag(match: re.Match[str]) -> str:
+        attrs = match.group(2)
+        qi = resolve_entry_ref(attrs, entry_lookup)
+        if not qi or not qi.get("in_vault"):
+            return match.group(0)
+        qkey = f"{qi['id']}|{qi['url']}"
+        inline_quoted_keys.add(qkey)
+        discovered_quote_infos.append(qi)
+        return render_quote_card_html(qi, space_slug)
+
+    html_body = re.sub(
+        r'<(cartoria-quote|quote|entry-quote|post-quote|entry-embed|post-embed)\b([^>]*)(?:/>|>.*?</\1>)',
+        _replace_custom_quote_tag,
+        html_body,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+
+    # 2. Explicit quote containers: <tag data-quote*="..."> or <tag data-entry-id="...">
+    def _replace_data_quote_tag(match: re.Match[str]) -> str:
+        ref_val = match.group(3)
+        qi = resolve_entry_ref(ref_val, entry_lookup)
+        if not qi or not qi.get("in_vault"):
+            return match.group(0)
+        qkey = f"{qi['id']}|{qi['url']}"
+        inline_quoted_keys.add(qkey)
+        discovered_quote_infos.append(qi)
+        return render_quote_card_html(qi, space_slug)
+
+    html_body = re.sub(
+        r'<(blockquote|div|aside|figure|section|article|span|p|q|a)\b[^>]*\bdata-(?:quote(?:d|-id|-of|-entry|-post)?|entry-id|post-id|ref|target)=(["\'])([^"\']+)\2[^>]*>.*?</\1>',
+        _replace_data_quote_tag,
+        html_body,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+
+    # 3. <blockquote> with cite="..." or containing a link/UUID to another vault entry
+    def _replace_blockquote(match: re.Match[str]) -> str:
+        open_tag, inner = match.group(1), match.group(2)
+        cite_m = re.search(r'\bcite=(["\'])([^"\']+)\1', open_tag, re.IGNORECASE)
+        if cite_m:
+            qi = _try_resolve_href_as_entry(cite_m.group(2))
+            if qi:
+                inline_quoted_keys.add(f"{qi['id']}|{qi['url']}")
+                discovered_quote_infos.append(qi)
+                return render_quote_card_html(qi, space_slug)
+
+        for link_m in re.finditer(r'<a\b[^>]*\bhref=(["\'])([^"\']+)\1', inner, re.IGNORECASE):
+            qi = _try_resolve_href_as_entry(link_m.group(2))
+            if qi:
+                inline_quoted_keys.add(f"{qi['id']}|{qi['url']}")
+                discovered_quote_infos.append(qi)
+                return render_quote_card_html(qi, space_slug)
+
+        return match.group(0)
+
+    html_body = re.sub(
+        r'(<blockquote\b[^>]*>)(.*?)</blockquote>',
+        _replace_blockquote,
+        html_body,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+
+    # 4. Standalone <p><a href="...">...</a></p> or <p>[[...]]</p> -> inline quote card
+    def _replace_standalone_entry_link(match: re.Match[str]) -> str:
+        href_val = match.group(2)
+        qi = _try_resolve_href_as_entry(href_val)
+        if not qi:
+            return match.group(0)
+        inline_quoted_keys.add(f"{qi['id']}|{qi['url']}")
+        discovered_quote_infos.append(qi)
+        return render_quote_card_html(qi, space_slug)
+
+    html_body = re.sub(
+        r'<p\b[^>]*>\s*<a\b[^>]*\bhref=(["\'])([^"\']+)\1[^>]*>.*?</a>\s*</p>',
+        _replace_standalone_entry_link,
+        html_body,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+
+    # 5. Rewrite remaining src / href / poster attributes & record inline entry mentions
+    def _rewrite_attr(match: re.Match[str]) -> str:
+        attr, quote, target = match.group(1), match.group(2), match.group(3)
+        stripped = html.unescape(target).strip()
+        if stripped.startswith(("data:", "blob:", "mailto:", "tel:")):
+            return match.group(0)
+
+        if attr.lower() == "href":
+            qi = _try_resolve_href_as_entry(stripped)
+            if qi:
+                discovered_quote_infos.append(qi)
+                if qi.get("url"):
+                    return f"{attr}={quote}{qi['url']}{quote}"
+
+        if stripped.startswith(("http://", "https://")):
+            return match.group(0)
+
+        base, suffix = stripped, ""
+        if not stripped.startswith("#"):
+            for sep in ("#", "?"):
+                if sep in base:
+                    idx = base.index(sep)
+                    suffix = base[idx:] + suffix
+                    base = base[:idx]
+
+        if base:
+            pub_url, disk_path, _ = resolve_drive_file(
+                base, space_slug, drive_index, allow_bare_name=True
+            )
+            if pub_url and (
+                disk_path is not None
+                or re.search(r"(?:^|/)(?:drive|files|media|attachments)/", base, re.IGNORECASE)
+            ):
+                return f"{attr}={quote}{pub_url}{suffix}{quote}"
+
+        return match.group(0)
+
+    return re.sub(
+        r'\b(src|href|poster)=(["\'])([^"\']+)\2',
+        _rewrite_attr,
+        html_body,
+        flags=re.IGNORECASE,
+    )
+
+
+def normalize_attachments(
+    meta: dict[str, Any],
+    space_slug: str,
+    drive_index: dict[str, Any],
+    entry_lookup: dict[str, dict[str, Any]],
+) -> list[dict[str, str]]:
+    raw_items: list[Any] = []
+    for key in ("attachments", "files", "media", "attachment", "file"):
+        val = meta.get(key)
+        if isinstance(val, list):
+            raw_items.extend(val)
+        elif isinstance(val, (str, dict)):
+            raw_items.append(val)
+
+    normalized: list[dict[str, str]] = []
+    seen_urls: set[str] = set()
+
+    for item in raw_items:
+        if isinstance(item, str):
+            _, eid, _ = parse_ref_target(item.strip())
+            if eid and (eid in entry_lookup or eid.lower() in entry_lookup):
+                continue
+            candidates = [item.strip()]
+            name = Path(url_unquote(item.strip())).name
+            mime = ""
+            alt = name
+        elif isinstance(item, dict):
+            itype = str(item.get("type") or item.get("kind") or "").lower()
+            if itype in ("quote", "entry", "post", "record", "citation", "reference"):
+                continue
+            candidates = [
+                str(item.get(k) or "").strip()
+                for k in (
+                    "path", "file", "src", "url", "href", "uri",
+                    "drivePath", "drive_path", "id", "filename", "name",
+                )
+                if str(item.get(k) or "").strip()
+            ]
+            name = str(item.get("name") or item.get("filename") or item.get("title") or "").strip()
+            mime = str(item.get("mime") or item.get("mimeType") or item.get("type") or item.get("mimetype") or "").lower()
+            alt = str(item.get("alt") or item.get("caption") or name).strip()
+        else:
+            continue
+
+        if not candidates:
+            continue
+
+        public_url = ""
+        disk_path: Path | None = None
+        resolved_name = ""
+
+        for cand in candidates:
+            u, dp, dn = resolve_drive_file(cand, space_slug, drive_index, allow_bare_name=True)
+            if u and (dp is not None or u.startswith(("http://", "https://", "data:"))):
+                public_url, disk_path, resolved_name = u, dp, dn
+                break
+
+        if not public_url:
+            for cand in candidates:
+                u, dp, dn = resolve_drive_file(cand, space_slug, drive_index, allow_bare_name=True)
+                if u:
+                    public_url, disk_path, resolved_name = u, dp, dn
+                    break
+
+        if not public_url or public_url in seen_urls:
+            continue
+        seen_urls.add(public_url)
+
+        final_name = name or resolved_name or Path(url_unquote(public_url)).name
+        media_kind = detect_media_kind(public_url, mime, disk_path)
+
+        normalized.append(
+            {
+                "url": public_url,
+                "name": final_name,
+                "mime": mime,
+                "alt": alt or final_name,
+                "media_kind": media_kind,
+            }
+        )
+
+    return normalized
+
+
+def collect_linked_drive_media(
+    body_html: str,
+    space_slug: str,
+    drive_index: dict[str, Any],
+    already_tracked: set[str],
+) -> list[dict[str, str]]:
+    extra: list[dict[str, str]] = []
+    for match in re.finditer(
+        r'<a\b[^>]*\bhref=(["\'])(/drive/[^"\']+)\1[^>]*>(.*?)</a>',
+        body_html,
+        flags=re.IGNORECASE | re.DOTALL,
+    ):
+        url = match.group(2)
+        if url in already_tracked:
+            continue
+        if re.search(
+            rf'<(?:img|video|audio|source)\b[^>]*\bsrc=(["\']){re.escape(url)}\1',
+            body_html,
+            re.IGNORECASE,
+        ):
+            continue
+
+        _, disk_path, resolved_name = resolve_drive_file(
+            url, space_slug, drive_index, allow_bare_name=True
+        )
+        media_kind = detect_media_kind(url, "", disk_path)
+        if media_kind in ("image", "video", "audio"):
+            label = strip_html(match.group(3)) or resolved_name or Path(url_unquote(url)).name
+            already_tracked.add(url)
+            extra.append(
+                {
+                    "url": url,
+                    "name": resolved_name or Path(url_unquote(url)).name,
+                    "mime": "",
+                    "alt": label,
+                    "media_kind": media_kind,
+                }
+            )
+    return extra
+
+
+def render_attachments_html(
+    attachments: list[dict[str, str]],
+    existing_body: str,
+    skip_urls: set[str] | None = None,
+) -> str:
+    blocks: list[str] = []
+    skip = skip_urls or set()
+    for att in attachments:
+        url = att["url"]
+        if url in skip:
+            continue
+        name = att["name"] or Path(url_unquote(url)).name
+        alt = att["alt"] or name
+        kind = att["media_kind"]
+
+        if re.search(
+            rf'<(?:img|video|audio|source)\b[^>]*\bsrc=(["\']){re.escape(url)}\1',
+            existing_body,
+            re.IGNORECASE,
+        ):
+            continue
+
+        if kind == "image":
+            blocks.append(
+                f'<figure class="md-attachment">'
+                f'<a href="{_esc(url)}" target="_blank" rel="noopener">'
+                f'<img src="{_esc(url)}" alt="{_esc(alt)}" loading="lazy">'
+                f"</a>"
+                f"</figure>"
+            )
+        elif kind == "video":
+            blocks.append(
+                f'<figure class="md-attachment">'
+                f'<video controls preload="metadata" src="{_esc(url)}"></video>'
+                f"</figure>"
+            )
+        elif kind == "audio":
+            blocks.append(
+                f'<figure class="md-attachment">'
+                f'<audio controls preload="metadata" src="{_esc(url)}"></audio>'
+                f"</figure>"
+            )
+        else:
+            blocks.append(
+                f'<a class="md-file-chip" href="{_esc(url)}" target="_blank" rel="noopener">'
+                f'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 6v11.5a4 4 0 0 1-8 0V5a2.5 2.5 0 0 1 5 0v10.5a1 1 0 0 1-2 0V6H10v9.5a2.5 2.5 0 0 0 5 0V5a4 4 0 0 0-8 0v12.5a5.5 5.5 0 0 0 11 0V6h-1.5z"/></svg>'
+                f"<span>{_esc(name)}</span>"
+                f"</a>"
+            )
+    return "\n".join(blocks)
+
+
 def get_parent_ref(meta: dict[str, Any]) -> Any:
     for key in ("reply_to", "replyTo", "in_reply_to", "inReplyTo", "parent", "parent_id", "parentId"):
         if meta.get(key):
@@ -889,8 +1318,6 @@ def build_thread_ancestors(
     entry: dict[str, Any],
     entry_lookup: dict[str, dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """Walks upward through reply_to/parent links to reconstruct the thread
-    ancestor chain in chronological order (oldest root first)."""
     ancestors: list[dict[str, Any]] = []
     visited: set[str] = {entry["id"]}
     curr = entry
@@ -917,8 +1344,6 @@ def build_thread_descendants(
     entry: dict[str, Any],
     children_map: dict[str, list[dict[str, Any]]],
 ) -> list[dict[str, Any]]:
-    """Collects direct and nested replies below `entry` in chronological
-    thread order, annotating each with its nesting depth."""
     result: list[dict[str, Any]] = []
     visited: set[str] = {entry["id"]}
 
@@ -977,9 +1402,8 @@ def render_ssg_post(
     entry: dict[str, Any],
     entry_lookup: dict[str, dict[str, Any]],
     children_map: dict[str, list[dict[str, Any]]],
+    quotes_by_map: dict[str, list[dict[str, Any]]],
 ) -> str:
-    """Produces a clean HTML content file with YAML front matter compatible
-    with both Hugo and Jekyll, placing posts under /<space-slug>/<id>/."""
     meta = entry["meta"]
     pid = entry["id"]
     space_name = entry["space_name"]
@@ -1004,6 +1428,13 @@ def render_ssg_post(
     direct_reply_count = len(children_map.get(pid, []))
     immediate_parent = ancestors[-1] if ancestors else None
 
+    quoting_entries = sorted(
+        quotes_by_map.get(pid, []),
+        key=lambda e: e["created"],
+        reverse=True,
+    )
+    quote_count = len(quoting_entries)
+
     fm: list[str] = [
         "---",
         "layout: post",
@@ -1021,6 +1452,7 @@ def render_ssg_post(
         f"kinds: [{yaml_quote(kind)}]",
         f"kind: {yaml_quote(kind)}",
         f"reply_count: {direct_reply_count}",
+        f"quote_count: {quote_count}",
     ]
     if updated_raw:
         fm.append(f"lastmod: {parse_timestamp(updated_raw).strftime('%Y-%m-%dT%H:%M:%SZ')}")
@@ -1070,6 +1502,26 @@ def render_ssg_post(
     ]
     append_yaml_dict_list(fm, "thread_ancestors", ancestor_items)
     append_yaml_dict_list(fm, "thread_replies", descendants)
+
+    quoting_items = [
+        {
+            "id": q["id"],
+            "url": q["permalink"],
+            "space_name": q["space_name"],
+            "space_slug": q["space_slug"],
+            "space_icon_type": q["space_icon"]["type"],
+            "space_icon_value": q["space_icon"]["value"],
+            "author": q["author"],
+            "date_display": q["date_display"],
+            "title": q["title"],
+            "has_explicit_title": q["has_explicit_title"],
+            "excerpt": q["excerpt"],
+            "body_html": q["rendered_body"],
+            "kind": q["kind"],
+        }
+        for q in quoting_entries
+    ]
+    append_yaml_dict_list(fm, "quoting_posts", quoting_items)
     fm.append("---")
 
     return "\n".join(fm) + "\n\n" + entry["rendered_body"] + "\n"
@@ -1079,12 +1531,15 @@ def collect_space(
     space_dir: Path,
     space_meta: dict[str, Any],
     slug_override: str | None = None,
+    is_exported: bool = True,
 ) -> dict[str, Any] | None:
     name = str(space_meta.get("name") or space_dir.name).strip()
+    space_id = str(space_meta.get("id") or space_dir.name).strip()
     slug = slug_override or slugify(name)
     entries_dir = find_entries_dir(space_dir)
     if entries_dir is None:
-        print(f"  [skip] {space_dir.name}: no entries/ or posts/")
+        if is_exported:
+            print(f"  [skip] {space_dir.name}: no entries/ or posts/")
         return None
 
     drive_index = build_drive_index(space_dir)
@@ -1104,12 +1559,10 @@ def collect_space(
         author = str(meta.get("author") or space_meta.get("author") or "").strip()
         kind = str(meta.get("kind") or "note").strip()
 
-        attachments = normalize_attachments(meta, slug, drive_index)
-        first_img = next((a["url"] for a in attachments if a["media_kind"] == "image"), "")
-
         entries.append(
             {
                 "id": pid,
+                "file_stem": entry_file.stem,
                 "meta": meta,
                 "raw_body": raw_body,
                 "rendered_body": "",
@@ -1122,13 +1575,16 @@ def collect_space(
                 "author": author,
                 "kind": kind,
                 "space_dir": space_dir,
+                "space_id": space_id,
                 "space_name": name,
                 "space_slug": slug,
                 "space_icon": space_icon,
                 "drive_index": drive_index,
-                "attachments": attachments,
-                "thumb_url": first_img,
+                "attachments": [],
+                "thumb_url": "",
                 "permalink": f"/{slug}/{pid}/",
+                "is_exported": is_exported,
+                "resolved_quote_ids": [],
             }
         )
 
@@ -1136,12 +1592,14 @@ def collect_space(
     return {
         "dir": space_dir,
         "meta": space_meta,
+        "id": space_id,
         "name": name,
         "slug": slug,
         "space_icon": space_icon,
         "drive_index": drive_index,
         "description": str(space_meta.get("description") or "").strip(),
         "entries": entries,
+        "is_exported": is_exported,
     }
 
 
@@ -1149,15 +1607,30 @@ def prepare_rendered_bodies(
     spaces: list[dict[str, Any]],
     entry_lookup: dict[str, dict[str, Any]],
 ) -> None:
-    """Rewrites links/media, extracts & renders quote cards (including cross-space),
-    and attaches visible media blocks on every entry before thread serialization."""
-    # First pass: resolve media & thumbnails so quote cards can show quoted image thumbnails
+    # First pass: normalize file attachments, rewrite links/inline quotes, and resolve thumbnails
     for space in spaces:
         slug = space["slug"]
         drive_index = space["drive_index"]
         for entry in space["entries"]:
-            body = rewrite_body_links(entry["raw_body"], slug, drive_index, entry_lookup)
+            attachments = normalize_attachments(entry["meta"], slug, drive_index, entry_lookup)
+            entry["attachments"] = attachments
+            entry["thumb_url"] = next(
+                (a["url"] for a in attachments if a["media_kind"] == "image"), ""
+            )
+
+            inline_quoted_keys: set[str] = set()
+            discovered_quote_infos: list[dict[str, Any]] = []
+            body = rewrite_body_links_and_quotes(
+                entry["raw_body"],
+                slug,
+                drive_index,
+                entry_lookup,
+                inline_quoted_keys,
+                discovered_quote_infos,
+            )
             entry["_rewritten_body"] = body
+            entry["_inline_quoted_keys"] = inline_quoted_keys
+            entry["_discovered_quote_infos"] = discovered_quote_infos
 
             tracked = {a["url"] for a in entry["attachments"]}
             extra_media = collect_linked_drive_media(body, slug, drive_index, tracked)
@@ -1175,45 +1648,74 @@ def prepare_rendered_bodies(
                 if img_match:
                     entry["thumb_url"] = img_match.group(2)
 
-    # Second pass: assemble final HTML body including bookmark card, body, quote cards, attachments
+    # Second pass: assemble final HTML body (bookmark card, body, quote cards, attachments)
     for space in spaces:
         slug = space["slug"]
+        drive_index = space["drive_index"]
         for entry in space["entries"]:
             meta = entry["meta"]
             body = entry["_rewritten_body"]
-            attachments_html = render_attachments_html(entry["attachments"], body)
+            inline_quoted_keys: set[str] = entry["_inline_quoted_keys"]
+            discovered_quote_infos: list[dict[str, Any]] = entry["_discovered_quote_infos"]
 
-            quote_refs = collect_quote_refs(meta, entry["raw_body"])
-            quote_blocks: list[str] = []
-            seen_quote_keys: set[str] = set()
+            parent_ref = get_parent_ref(meta)
+            parent_info = resolve_entry_ref(parent_ref, entry_lookup)
+            parent_id = parent_info["id"] if parent_info else ""
+            is_quote_kind = entry["kind"].lower() == "quote"
+
+            quote_refs = collect_quote_refs(meta, entry["raw_body"], entry_lookup)
+            all_quote_candidates: list[dict[str, Any]] = []
             for qref in quote_refs:
-                qinfo = resolve_entry_ref(qref, entry_lookup)
-                if not qinfo:
+                qi = resolve_entry_ref(qref, entry_lookup)
+                if qi:
+                    all_quote_candidates.append(qi)
+            all_quote_candidates.extend(discovered_quote_infos)
+
+            quote_blocks: list[str] = []
+            resolved_quote_ids: list[str] = []
+
+            for qinfo in all_quote_candidates:
+                qid = qinfo.get("id", "")
+                if qid == entry["id"]:
                     continue
-                qkey = f"{qinfo['id']}|{qinfo['url']}"
-                if qkey in seen_quote_keys:
+                if not is_quote_kind and qid and qid == parent_id:
                     continue
-                seen_quote_keys.add(qkey)
+                if qinfo.get("in_vault") and qid and qid not in resolved_quote_ids:
+                    resolved_quote_ids.append(qid)
+                qkey = f"{qid}|{qinfo.get('url', '')}"
+                if qkey in inline_quoted_keys:
+                    continue
+                inline_quoted_keys.add(qkey)
                 qhtml = render_quote_card_html(qinfo, slug)
                 if qhtml:
                     quote_blocks.append(qhtml)
 
-            bookmark_url = str(meta.get("url") or "").strip()
-            show_bookmark = bool(bookmark_url) and not (
-                entry["kind"].lower() == "quote" and quote_blocks
+            for qkey in inline_quoted_keys:
+                qid = qkey.split("|", 1)[0]
+                if qid and qid != entry["id"] and qid not in resolved_quote_ids:
+                    resolved_quote_ids.append(qid)
+            entry["resolved_quote_ids"] = resolved_quote_ids
+
+            bm_info = None
+            if not (is_quote_kind and (quote_blocks or inline_quoted_keys)):
+                bm_info = extract_bookmark_info(
+                    meta, entry["raw_body"], slug, drive_index, entry["attachments"]
+                )
+
+            skip_att_urls: set[str] = set()
+            if bm_info and bm_info["image"]:
+                skip_att_urls.add(bm_info["image"])
+
+            if bm_info and entry["kind"].lower() == "bookmark" and entry["title"] == bm_info["title"]:
+                entry["has_explicit_title"] = False
+
+            attachments_html = render_attachments_html(
+                entry["attachments"], body, skip_urls=skip_att_urls
             )
 
             parts: list[str] = []
-            if show_bookmark:
-                parts.append(
-                    f'<a class="md-bookmark-card" href="{_esc(bookmark_url)}" rel="noopener noreferrer">'
-                    '<span class="md-bookmark-label">'
-                    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/></svg>'
-                    "Bookmark"
-                    "</span>"
-                    f'<span class="md-bookmark-url">{_esc(bookmark_url)}</span>'
-                    "</a>"
-                )
+            if bm_info:
+                parts.append(render_bookmark_card_html(bm_info))
             if body:
                 parts.append(body)
             if quote_blocks:
@@ -1229,21 +1731,20 @@ def write_space_outputs(
     out_root: Path,
     entry_lookup: dict[str, dict[str, Any]],
     children_map: dict[str, list[dict[str, Any]]],
+    quotes_by_map: dict[str, list[dict[str, Any]]],
 ) -> None:
     slug = space["slug"]
     name = space["name"]
     space_icon = space["space_icon"]
     entries = space["entries"]
 
-    # 1. Write posts into _posts/<space-slug>/YYYY-MM-DD-<id>.html
     posts_dir = out_root / "_posts" / slug
     posts_dir.mkdir(parents=True, exist_ok=True)
     for entry in entries:
         filename = f"{entry['date_prefix']}-{entry['id']}.html"
-        rendered = render_ssg_post(entry, entry_lookup, children_map)
+        rendered = render_ssg_post(entry, entry_lookup, children_map, quotes_by_map)
         (posts_dir / filename).write_text(rendered, encoding="utf-8")
 
-    # 2. Write Hugo section index (_index.md) and Jekyll space index (index.html)
     space_page_dir = out_root / slug
     space_page_dir.mkdir(parents=True, exist_ok=True)
 
@@ -1272,7 +1773,6 @@ def write_space_outputs(
     jekyll_sec.append("---\n")
     (space_page_dir / "index.html").write_text("\n".join(jekyll_sec), encoding="utf-8")
 
-    # 3. Copy space drive/ (and any extra files/media folders) into drive/<space-slug>/
     drive_out = out_root / "drive" / slug
     for folder_name, src_dir in space["drive_index"]["source_dirs"]:
         dest = drive_out if folder_name == "drive" else (drive_out / folder_name)
@@ -1285,11 +1785,56 @@ def write_space_outputs(
     print(f"  [ok] {name}: {len(entries)} post(s) -> /{slug}/<id>/")
 
 
+def detect_existing_hugo_theme(out_root: Path) -> tuple[str, str]:
+    existing_cfg = out_root / "hugo.toml"
+    if not existing_cfg.is_file():
+        return "", ""
+    text = existing_cfg.read_text(encoding="utf-8", errors="replace")
+    theme_m = re.search(r'^\s*theme\s*=\s*["\']([^"\']+)["\']', text, re.MULTILINE)
+    tdir_m = re.search(r'^\s*themesDir\s*=\s*["\']([^"\']+)["\']', text, re.MULTILINE)
+    return (
+        theme_m.group(1).strip() if theme_m else "",
+        tdir_m.group(1).strip() if tdir_m else "",
+    )
+
+
+def cleanup_legacy_root_layouts(out_root: Path) -> None:
+    legacy_dir = out_root / "layouts"
+    if not legacy_dir.is_dir():
+        return
+    builtin_rel_paths = {
+        "index.html",
+        "_default/baseof.html",
+        "_default/list.html",
+        "_default/single.html",
+        "partials/header.html",
+        "partials/card.html",
+        "partials/space_icon.html",
+    }
+    for rel in builtin_rel_paths:
+        f = legacy_dir / rel
+        if f.is_file():
+            f.unlink()
+    for sub in sorted(legacy_dir.rglob("*"), reverse=True):
+        if sub.is_dir():
+            try:
+                sub.rmdir()
+            except OSError:
+                pass
+    try:
+        legacy_dir.rmdir()
+    except OSError:
+        pass
+
+
 def install_theme_and_configs(
     spaces: list[dict[str, Any]],
     out_root: Path,
     site_title: str,
     single_space: dict[str, Any] | None = None,
+    hugo_theme: str | None = None,
+    hugo_theme_dir: Path | None = None,
+    hugo_themes_dir: str | None = None,
 ) -> None:
     if not TEMPLATE_DIR.is_dir():
         sys.exit(f"error: template directory not found at {TEMPLATE_DIR}")
@@ -1304,8 +1849,47 @@ def install_theme_and_configs(
             f'[[module.mounts]]\n  source = "_posts/{slug}"\n  target = "content/{slug}"'
         )
 
-    # Ensure drive/ exists so Hugo's static mount never fails on vaults without media
     (out_root / "drive").mkdir(parents=True, exist_ok=True)
+
+    cleanup_legacy_root_layouts(out_root)
+    cartoria_theme_dir = out_root / "themes" / "cartoria"
+    shutil.copytree(
+        TEMPLATE_DIR / "hugo" / "layouts",
+        cartoria_theme_dir / "layouts",
+        dirs_exist_ok=True,
+    )
+    shutil.copytree(
+        TEMPLATE_DIR / "assets",
+        cartoria_theme_dir / "static" / "assets",
+        dirs_exist_ok=True,
+    )
+
+    if hugo_theme_dir is not None:
+        if not hugo_theme_dir.is_dir():
+            sys.exit(f"error: custom theme directory not found at {hugo_theme_dir}")
+        theme_name = hugo_theme or hugo_theme_dir.name
+        dest_theme = out_root / "themes" / theme_name
+        if hugo_theme_dir.resolve() != dest_theme.resolve():
+            shutil.copytree(hugo_theme_dir, dest_theme, dirs_exist_ok=True)
+        hugo_theme = theme_name
+
+    existing_theme, existing_themes_dir = detect_existing_hugo_theme(out_root)
+    active_theme = (
+        hugo_theme
+        or os.environ.get("HUGO_THEME", "").strip()
+        or existing_theme
+        or "cartoria"
+    )
+    active_themes_dir = (
+        hugo_themes_dir
+        or os.environ.get("HUGO_THEMESDIR", "").strip()
+        or existing_themes_dir
+    )
+    themes_dir_line = (
+        f"themesDir = {json.dumps(active_themes_dir, ensure_ascii=False)}\n"
+        if active_themes_dir
+        else ""
+    )
 
     brand_icon_type = single_space["space_icon"]["type"] if single_space else "letter"
     brand_icon_value = single_space["space_icon"]["value"] if single_space else "C"
@@ -1313,6 +1897,8 @@ def install_theme_and_configs(
     hugo_tpl = (TEMPLATE_DIR / "config" / "hugo.toml.in").read_text(encoding="utf-8")
     hugo_cfg = (
         hugo_tpl.replace("__SITE_TITLE__", json.dumps(site_title, ensure_ascii=False))
+        .replace("__HUGO_THEME__", json.dumps(active_theme, ensure_ascii=False))
+        .replace("__THEMES_DIR_LINE__", themes_dir_line)
         .replace("__BRAND_ICON_TYPE__", json.dumps(brand_icon_type, ensure_ascii=False))
         .replace("__BRAND_ICON_VALUE__", json.dumps(brand_icon_value, ensure_ascii=False))
         .replace("__SPACE_MOUNTS__", "\n\n".join(mount_blocks))
@@ -1335,12 +1921,37 @@ def install_theme_and_configs(
     )
 
     shutil.copytree(TEMPLATE_DIR / "assets", out_root / "assets", dirs_exist_ok=True)
-    shutil.copytree(TEMPLATE_DIR / "hugo" / "layouts", out_root / "layouts", dirs_exist_ok=True)
     shutil.copytree(TEMPLATE_DIR / "jekyll" / "_layouts", out_root / "_layouts", dirs_exist_ok=True)
     shutil.copytree(TEMPLATE_DIR / "jekyll" / "_includes", out_root / "_includes", dirs_exist_ok=True)
 
 
-def main(vault: Path, out: Path) -> None:
+def register_space_entries(
+    space_data: dict[str, Any],
+    entry_lookup: dict[str, dict[str, Any]],
+) -> None:
+    slug = space_data["slug"]
+    dir_name = space_data["dir"].name
+    space_id = space_data["id"]
+    for entry in space_data["entries"]:
+        eid = entry["id"]
+        fstem = entry.get("file_stem", "")
+        for key_id in {eid, eid.lower(), fstem, fstem.lower()}:
+            if not key_id:
+                continue
+            entry_lookup[key_id] = entry
+            entry_lookup[f"{slug}/{key_id}"] = entry
+            entry_lookup[f"{dir_name}/{key_id}"] = entry
+            if space_id:
+                entry_lookup[f"{space_id}/{key_id}"] = entry
+
+
+def main(
+    vault: Path,
+    out: Path,
+    hugo_theme: str | None = None,
+    hugo_theme_dir: Path | None = None,
+    hugo_themes_dir: str | None = None,
+) -> None:
     if not vault.exists() or not vault.is_dir():
         sys.exit(f"error: {vault} is not a directory")
 
@@ -1348,11 +1959,18 @@ def main(vault: Path, out: Path) -> None:
     if (out / "_posts").exists():
         shutil.rmtree(out / "_posts")
 
-    raw_spaces: list[tuple[Path, dict[str, Any]]] = []
+    raw_spaces: list[tuple[Path, dict[str, Any], bool]] = []
     direct_meta = read_space_meta(vault)
     if direct_meta is not None and find_entries_dir(vault) is not None:
         print(f"Single-space mode: {vault.name}")
-        raw_spaces.append((vault, direct_meta))
+        raw_spaces.append((vault, direct_meta, True))
+        if vault.parent.exists() and vault.parent.is_dir():
+            for sibling in sorted(vault.parent.iterdir()):
+                if sibling == vault or not sibling.is_dir():
+                    continue
+                sib_meta = read_space_meta(sibling)
+                if sib_meta is not None:
+                    raw_spaces.append((sibling, sib_meta, False))
     else:
         print(f"Vault mode: {vault}")
         for child in sorted(vault.iterdir()):
@@ -1360,18 +1978,19 @@ def main(vault: Path, out: Path) -> None:
                 continue
             meta = read_space_meta(child)
             if meta is not None:
-                raw_spaces.append((child, meta))
+                raw_spaces.append((child, meta, True))
 
-    if not raw_spaces:
+    if not any(exp for _, _, exp in raw_spaces):
         print("No spaces found. Nothing to generate.")
         print("  (expected <vault>/<space-id>/space.json or space.html)")
         return
 
-    collected: list[dict[str, Any]] = []
+    exported_spaces: list[dict[str, Any]] = []
+    all_spaces: list[dict[str, Any]] = []
     entry_lookup: dict[str, dict[str, Any]] = {}
     used_slugs: set[str] = set()
 
-    for space_dir, meta in raw_spaces:
+    for space_dir, meta, is_exported in raw_spaces:
         base_slug = slugify(str(meta.get("name") or space_dir.name).strip())
         slug = base_slug
         n = 2
@@ -1380,35 +1999,79 @@ def main(vault: Path, out: Path) -> None:
             n += 1
         used_slugs.add(slug)
 
-        space_data = collect_space(space_dir, meta, slug_override=slug)
+        space_data = collect_space(
+            space_dir, meta, slug_override=slug, is_exported=is_exported
+        )
         if space_data is None:
             continue
-        collected.append(space_data)
-        for entry in space_data["entries"]:
-            entry_lookup[entry["id"]] = entry
-            entry_lookup[f"{slug}/{entry['id']}"] = entry
-            entry_lookup[f"{space_dir.name}/{entry['id']}"] = entry
+        all_spaces.append(space_data)
+        if is_exported:
+            exported_spaces.append(space_data)
+        register_space_entries(space_data, entry_lookup)
 
-    prepare_rendered_bodies(collected, entry_lookup)
+    prepare_rendered_bodies(all_spaces, entry_lookup)
 
     children_map: dict[str, list[dict[str, Any]]] = {}
-    for space_data in collected:
+    quotes_by_map: dict[str, list[dict[str, Any]]] = {}
+    for space_data in exported_spaces:
         for entry in space_data["entries"]:
             parent_ref = get_parent_ref(entry["meta"])
             parent_info = resolve_entry_ref(parent_ref, entry_lookup)
             if parent_info and parent_info["in_vault"] and parent_info["id"]:
                 children_map.setdefault(parent_info["id"], []).append(entry)
 
-    for space_data in collected:
-        write_space_outputs(space_data, out, entry_lookup, children_map)
+            for qid in entry.get("resolved_quote_ids", []):
+                if qid != entry["id"]:
+                    quotes_by_map.setdefault(qid, []).append(entry)
 
-    single_space = collected[0] if len(collected) == 1 else None
+    for space_data in exported_spaces:
+        write_space_outputs(space_data, out, entry_lookup, children_map, quotes_by_map)
+
+    single_space = exported_spaces[0] if len(exported_spaces) == 1 else None
     site_title = single_space["name"] if single_space else "Cartoria"
-    install_theme_and_configs(collected, out, site_title, single_space=single_space)
-    print(f"\nGenerated {len(collected)} space(s) into {out} (Hugo & Jekyll ready)")
+    install_theme_and_configs(
+        exported_spaces,
+        out,
+        site_title,
+        single_space=single_space,
+        hugo_theme=hugo_theme,
+        hugo_theme_dir=hugo_theme_dir,
+        hugo_themes_dir=hugo_themes_dir,
+    )
+    print(f"\nGenerated {len(exported_spaces)} space(s) into {out} (Hugo & Jekyll ready)")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit("Usage: static_site.py <vault-or-space-dir> <output-dir>")
-    main(Path(sys.argv[1]), Path(sys.argv[2]))
+    parser = argparse.ArgumentParser(
+        description="Convert a Cartoria vault or space into a Hugo & Jekyll static site."
+    )
+    parser.add_argument("vault", type=Path, help="Path to Cartoria vault or space directory")
+    parser.add_argument("out", type=Path, help="Output static site directory")
+    parser.add_argument(
+        "--theme",
+        "--hugo-theme",
+        dest="hugo_theme",
+        default=None,
+        help="Hugo theme name to configure in hugo.toml (defaults to 'cartoria' or preserves existing theme)",
+    )
+    parser.add_argument(
+        "--theme-dir",
+        dest="hugo_theme_dir",
+        type=Path,
+        default=None,
+        help="Path to a custom Hugo theme directory to install into <out>/themes/<name>",
+    )
+    parser.add_argument(
+        "--themes-dir",
+        dest="hugo_themes_dir",
+        default=None,
+        help="Custom Hugo themesDir path to write into hugo.toml",
+    )
+    args = parser.parse_args()
+    main(
+        args.vault,
+        args.out,
+        hugo_theme=args.hugo_theme,
+        hugo_theme_dir=args.hugo_theme_dir,
+        hugo_themes_dir=args.hugo_themes_dir,
+    )

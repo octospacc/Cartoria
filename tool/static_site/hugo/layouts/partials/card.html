@@ -8,6 +8,7 @@
 {{- $iconVal := $page.Params.space_icon_value | default (substr $spaceName 0 1 | upper) -}}
 {{- $parent := $page.Params.thread_parent -}}
 {{- $replyCount := $page.Params.reply_count | default 0 -}}
+{{- $quoteCount := $page.Params.quote_count | default 0 -}}
 <article class="md-card {{ if $isFocused }}md-card--focused{{ end }}" data-kind="{{ $kind }}" data-search="{{ $page.Title }} {{ $spaceName }} {{ $kind }} {{ delimit ($page.Params.tags | default slice) " " }} {{ $page.Plain }}">
   {{ if and $showParent $parent }}
     {{- $pSpace := $parent.space_name | default "Thread" -}}
@@ -68,6 +69,12 @@
       <div class="md-card-footer">
         <span class="md-entry-id">{{ $page.Slug }}</span>
         <div class="md-card-actions">
+          {{ if gt $quoteCount 0 }}
+            <a class="md-text-btn" href="{{ $page.RelPermalink }}#quotes">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17h3l2-4V7H5v6h3zm8 0h3l2-4V7h-6v6h3z"/></svg>
+              <span>{{ $quoteCount }} {{ if eq $quoteCount 1 }}quote{{ else }}quotes{{ end }}</span>
+            </a>
+          {{ end }}
           {{ if gt $replyCount 0 }}
             <a class="md-text-btn" href="{{ $page.RelPermalink }}#thread">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z"/></svg>

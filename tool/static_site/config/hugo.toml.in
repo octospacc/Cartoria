@@ -1,7 +1,8 @@
 baseURL = "http://localhost/"
 locale = "en"
 title = __SITE_TITLE__
-contentDir = "."
+theme = __HUGO_THEME__
+__THEMES_DIR_LINE__contentDir = "."
 ignoreFiles = [
   "^_config\\.yml$",
   "^index\\.html$",
@@ -35,11 +36,3 @@ __SPACE_MOUNTS__
 [[module.mounts]]
   source = "drive"
   target = "static/drive"
-
-[[module.mounts]]
-  source = "assets"
-  target = "static/assets"
-
-[[module.mounts]]
-  source = "layouts"
-  target = "layouts"
