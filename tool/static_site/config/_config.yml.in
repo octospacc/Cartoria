@@ -1,0 +1,20 @@
+title: __SITE_TITLE__
+brand_icon_type: __BRAND_ICON_TYPE__
+brand_icon_value: __BRAND_ICON_VALUE__
+baseurl: ""
+url: ""
+permalink: /:categories/:slug/
+markdown: kramdown
+exclude:
+  - hugo.toml
+  - _index.md
+  - layouts/
+  - public/
+  - resources/
+  - .hugo_build.lock
+defaults:
+  - scope:
+      path: ""
+      type: "posts"
+    values:
+      layout: "post"

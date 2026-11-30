@@ -1,0 +1,45 @@
+baseURL = "http://localhost/"
+locale = "en"
+title = __SITE_TITLE__
+contentDir = "."
+ignoreFiles = [
+  "^_config\\.yml$",
+  "^index\\.html$",
+  "^index\\.md$",
+  "^_layouts/",
+  "^_includes/",
+  "^Gemfile.*",
+  "^_site/",
+  "^vendor/",
+]
+
+[params]
+  brand_icon_type = __BRAND_ICON_TYPE__
+  brand_icon_value = __BRAND_ICON_VALUE__
+
+[security]
+  allowContent = [".*"]
+
+[taxonomies]
+  tag = "tags"
+  category = "categories"
+  kind = "kinds"
+  space = "spaces"
+
+[[module.mounts]]
+  source = "_index.md"
+  target = "content/_index.md"
+
+__SPACE_MOUNTS__
+
+[[module.mounts]]
+  source = "drive"
+  target = "static/drive"
+
+[[module.mounts]]
+  source = "assets"
+  target = "static/assets"
+
+[[module.mounts]]
+  source = "layouts"
+  target = "layouts"

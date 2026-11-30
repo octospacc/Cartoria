@@ -1,0 +1,11 @@
+{% assign icon_type = include.type | default: "letter" %}
+{% assign icon_value = include.value | default: "C" %}
+{% if icon_type == "image" %}
+  <img class="md-avatar-img" src="{{ icon_value }}" alt="" loading="lazy">
+{% elsif icon_type == "emoji" %}
+  <span class="md-avatar-emoji" aria-hidden="true">{{ icon_value }}</span>
+{% elsif icon_type == "svg" %}
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ icon_value }}"/></svg>
+{% else %}
+  {{ icon_value }}
+{% endif %}

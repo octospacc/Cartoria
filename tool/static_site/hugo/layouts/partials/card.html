@@ -1,0 +1,89 @@
+{{- $page := .page | default . -}}
+{{- $isFocused := .focused | default false -}}
+{{- $showParent := .show_parent | default true -}}
+{{- $spaceSlug := $page.Params.space_slug | default $page.Section -}}
+{{- $spaceName := index $page.Params.spaces 0 | default $spaceSlug -}}
+{{- $kind := $page.Params.kind | default "note" -}}
+{{- $iconType := $page.Params.space_icon_type | default "letter" -}}
+{{- $iconVal := $page.Params.space_icon_value | default (substr $spaceName 0 1 | upper) -}}
+{{- $parent := $page.Params.thread_parent -}}
+{{- $replyCount := $page.Params.reply_count | default 0 -}}
+<article class="md-card {{ if $isFocused }}md-card--focused{{ end }}" data-kind="{{ $kind }}" data-search="{{ $page.Title }} {{ $spaceName }} {{ $kind }} {{ delimit ($page.Params.tags | default slice) " " }} {{ $page.Plain }}">
+  {{ if and $showParent $parent }}
+    {{- $pSpace := $parent.space_name | default "Thread" -}}
+    {{- $pSlug := $parent.space_slug | default "space" -}}
+    {{- $pType := $parent.space_icon_type | default "letter" -}}
+    {{- $pVal := $parent.space_icon_value | default (substr $pSpace 0 1 | upper) -}}
+    <a class="md-thread-parent" href="{{ $parent.url }}">
+      <div class="md-avatar-col">
+        <div class="md-avatar md-avatar--sm" data-seed="{{ $pSlug }}">
+          {{ partial "space_icon.html" (dict "type" $pType "value" $pVal) }}
+        </div>
+        <div class="md-thread-line"></div>
+      </div>
+      <div class="md-thread-parent-body">
+        <div class="md-thread-parent-meta">
+          <strong>{{ $pSpace }}</strong>
+          {{ with $parent.author }}<span>@{{ . }}</span>{{ end }}
+          {{ with $parent.date_display }}<span>· {{ . }}</span>{{ end }}
+        </div>
+        <p class="md-thread-parent-text">{{ $parent.excerpt | default $parent.title }}</p>
+      </div>
+    </a>
+  {{ end }}
+
+  <div class="md-post-row">
+    <div class="md-avatar-col">
+      <div class="md-avatar" data-seed="{{ $spaceSlug }}">
+        {{ partial "space_icon.html" (dict "type" $iconType "value" $iconVal) }}
+      </div>
+    </div>
+    <div class="md-card-content">
+      <div class="md-card-header">
+        <a class="md-space-link" href="/{{ $spaceSlug }}/">{{ $spaceName }}</a>
+        {{ with $page.Params.author }}<span class="md-author">@{{ . }}</span>{{ end }}
+        <span class="md-sep">·</span>
+        <a class="md-timestamp" href="{{ $page.RelPermalink }}" title="{{ $page.Date.Format "2006-01-02 15:04:05 UTC" }}">
+          {{ $page.Date.Format "2006-01-02 15:04" }}
+        </a>
+        <span class="md-kind-badge">{{ $kind }}</span>
+      </div>
+
+      {{ if $page.Params.has_explicit_title }}
+        <h2 class="md-note-title"><a href="{{ $page.RelPermalink }}">{{ $page.Title }}</a></h2>
+      {{ end }}
+
+      <div class="md-body">
+        {{ $page.Content }}
+      </div>
+
+      {{ with $page.Params.tags }}
+        <div class="md-tags">
+          {{ range . }}
+            <a class="md-tag-chip" href="/tags/{{ . | urlize }}/">#{{ . }}</a>
+          {{ end }}
+        </div>
+      {{ end }}
+
+      <div class="md-card-footer">
+        <span class="md-entry-id">{{ $page.Slug }}</span>
+        <div class="md-card-actions">
+          {{ if gt $replyCount 0 }}
+            <a class="md-text-btn" href="{{ $page.RelPermalink }}#thread">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H5.17L4 17.17V4h16v12z"/></svg>
+              <span>{{ $replyCount }} {{ if eq $replyCount 1 }}reply{{ else }}replies{{ end }}</span>
+            </a>
+          {{ end }}
+          <button class="md-text-btn copy-btn" type="button" data-url="{{ $page.RelPermalink }}">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
+            <span>Copy</span>
+          </button>
+          <a class="md-text-btn" href="{{ $page.RelPermalink }}">
+            <span>Open</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 19H5V5h7V3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2v-7h-2v7zM14 3v2h3.59l-9.83 9.83 1.41 1.41L19 6.41V10h2V3h-7z"/></svg>
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</article>

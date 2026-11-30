@@ -1,0 +1,10 @@
+{{ define "main" }}
+  {{ partial "header.html" . }}
+  <main class="md-stream">
+    {{ range site.RegularPages.ByDate.Reverse }}
+      {{ partial "card.html" (dict "page" . "show_parent" true) }}
+    {{ else }}
+      <p class="md-empty">No entries found in this vault.</p>
+    {{ end }}
+  </main>
+{{ end }}

@@ -1,0 +1,11 @@
+---
+layout: default
+---
+{% include header.html %}
+<main class="md-stream">
+  {% for post in site.posts %}
+    {% include card.html post=post show_parent=true %}
+  {% else %}
+    <p class="md-empty">No entries found in this vault.</p>
+  {% endfor %}
+</main>

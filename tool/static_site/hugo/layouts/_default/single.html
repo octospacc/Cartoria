@@ -1,0 +1,89 @@
+{{ define "main" }}
+  {{- $spaceSlug := .Params.space_slug | default .Section -}}
+  {{- $spaceName := index .Params.spaces 0 | default $spaceSlug -}}
+  {{- $ancestors := .Params.thread_ancestors | default slice -}}
+  {{- $replies := .Params.thread_replies | default slice -}}
+  <nav class="md-single-bar">
+    <a class="md-icon-btn" href="{{ if $spaceSlug }}/{{ $spaceSlug }}/{{ else }}/{{ end }}" aria-label="Back">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
+    </a>
+    <span class="md-single-title">{{ if or (gt (len $ancestors) 0) (gt (len $replies) 0) }}Thread · {{ end }}{{ if $spaceName }}{{ $spaceName }}{{ else }}Entry{{ end }}</span>
+    <span style="margin-left:auto"></span>
+    <button id="theme-toggle" class="md-icon-btn" type="button" aria-label="Toggle theme"></button>
+  </nav>
+
+  <main class="md-stream" id="thread">
+    <div class="md-thread-stack">
+      {{ range $ancestors }}
+        {{- $aSpace := .space_name | default "Space" -}}
+        {{- $aSlug := .space_slug | default "space" -}}
+        {{- $aType := .space_icon_type | default "letter" -}}
+        {{- $aVal := .space_icon_value | default (substr $aSpace 0 1 | upper) -}}
+        {{- $aUrl := .url -}}
+        <article class="md-thread-node">
+          <div class="md-avatar-col">
+            <div class="md-avatar" data-seed="{{ $aSlug }}">
+              {{ partial "space_icon.html" (dict "type" $aType "value" $aVal) }}
+            </div>
+            <div class="md-thread-line"></div>
+          </div>
+          <div class="md-card-content">
+            <div class="md-card-header">
+              <a class="md-space-link" href="/{{ $aSlug }}/">{{ $aSpace }}</a>
+              {{ with .author }}<span class="md-author">@{{ . }}</span>{{ end }}
+              {{ with .date_display }}
+                <span class="md-sep">·</span>
+                {{ if $aUrl }}
+                  <a class="md-timestamp" href="{{ $aUrl }}">{{ . }}</a>
+                {{ else }}
+                  <span class="md-timestamp">{{ . }}</span>
+                {{ end }}
+              {{ end }}
+            </div>
+            {{ if .has_explicit_title }}
+              <h3 class="md-note-title">
+                {{ if $aUrl }}<a href="{{ $aUrl }}">{{ .title }}</a>{{ else }}{{ .title }}{{ end }}
+              </h3>
+            {{ end }}
+            <div class="md-body">{{ .body_html | safeHTML }}</div>
+          </div>
+        </article>
+      {{ end }}
+
+      {{ partial "card.html" (dict "page" . "focused" true "show_parent" (eq (len $ancestors) 0)) }}
+    </div>
+
+    {{ if gt (len $replies) 0 }}
+      <section class="md-replies-section">
+        <div class="md-replies-heading">Replies ({{ len $replies }})</div>
+        {{ range $replies }}
+          {{- $rSpace := .space_name | default "Space" -}}
+          {{- $rSlug := .space_slug | default "space" -}}
+          {{- $rType := .space_icon_type | default "letter" -}}
+          {{- $rVal := .space_icon_value | default (substr $rSpace 0 1 | upper) -}}
+          {{- $rUrl := .url -}}
+          <article class="md-reply-card" style="--reply-depth: {{ .depth | default 0 }}">
+            <div class="md-avatar-col">
+              <div class="md-avatar md-avatar--sm" data-seed="{{ $rSlug }}">
+                {{ partial "space_icon.html" (dict "type" $rType "value" $rVal) }}
+              </div>
+            </div>
+            <div class="md-card-content">
+              <div class="md-card-header">
+                <a class="md-space-link" href="/{{ $rSlug }}/">{{ $rSpace }}</a>
+                {{ with .author }}<span class="md-author">@{{ . }}</span>{{ end }}
+                <span class="md-sep">·</span>
+                <a class="md-timestamp" href="{{ $rUrl }}">{{ .date_display }}</a>
+                <span class="md-kind-badge">{{ .kind | default "note" }}</span>
+              </div>
+              {{ if .has_explicit_title }}
+                <h3 class="md-note-title"><a href="{{ $rUrl }}">{{ .title }}</a></h3>
+              {{ end }}
+              <div class="md-body">{{ .body_html | safeHTML }}</div>
+            </div>
+          </article>
+        {{ end }}
+      </section>
+    {{ end }}
+  </main>
+{{ end }}

@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if page.title %}{{ page.title }} · {{ site.title }}{% else %}{{ site.title }}{% endif %}</title>
+  <link rel="stylesheet" href="/assets/cartoria.css">
+</head>
+<body>
+  <div class="md-scaffold">
+    {{ content }}
+  </div>
+  <script src="/assets/cartoria.js"></script>
+</body>
+</html>

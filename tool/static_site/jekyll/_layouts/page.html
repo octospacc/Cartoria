@@ -1,0 +1,25 @@
+---
+layout: default
+---
+{% include header.html %}
+{% assign icon_type = page.space_icon_type | default: "letter" %}
+{% assign icon_val = page.space_icon_value | default: page.title | slice: 0, 1 | upcase %}
+<section class="md-space-header">
+  {% if page.space_slug %}
+    <div class="md-avatar" data-seed="{{ page.space_slug }}">
+      {% include space_icon.html type=icon_type value=icon_val %}
+    </div>
+  {% endif %}
+  <div class="md-space-header-text">
+    <h1>{{ page.title }}</h1>
+    {% if page.description %}<p>{{ page.description }}</p>{% endif %}
+  </div>
+</section>
+<main class="md-stream">
+  {% assign space_posts = site.posts | where: "space_slug", page.space_slug %}
+  {% for post in space_posts %}
+    {% include card.html post=post show_parent=true %}
+  {% else %}
+    <p class="md-empty">No entries in {{ page.title }}.</p>
+  {% endfor %}
+</main>

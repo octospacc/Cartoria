@@ -1,0 +1,51 @@
+<header class="md-appbar">
+  <div class="md-appbar-row">
+    <a class="md-brand" href="/">
+      <span class="md-brand-icon">
+        {% include space_icon.html type=site.brand_icon_type value=site.brand_icon_value %}
+      </span>
+      <span>{{ site.title }}</span>
+    </a>
+    <label class="md-searchbar" aria-label="Search entries">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+      <input id="feed-search" type="search" placeholder="Search notes, bookmarks, #tags…">
+    </label>
+    <button id="theme-toggle" class="md-icon-btn" type="button" aria-label="Toggle theme"></button>
+  </div>
+  <nav class="md-tabs" aria-label="Spaces">
+    <a class="md-tab {% if page.url == '/' %}active{% endif %}" href="/">
+      <span>All</span>
+      <span class="md-tab-count">{{ site.posts | size }}</span>
+    </a>
+    {% assign space_pages = site.pages | where_exp: "p", "p.space_slug != nil" %}
+    {% for sp in space_pages %}
+      {% assign sp_posts = site.posts | where: "space_slug", sp.space_slug %}
+      {% assign tab_type = sp.space_icon_type | default: "letter" %}
+      <a class="md-tab {% if page.space_slug == sp.space_slug %}active{% endif %}" href="/{{ sp.space_slug }}/">
+        {% if tab_type != "letter" %}
+          <span class="md-tab-icon">{% include space_icon.html type=tab_type value=sp.space_icon_value %}</span>
+        {% endif %}
+        <span>{{ sp.title }}</span>
+        <span class="md-tab-count">{{ sp_posts | size }}</span>
+      </a>
+    {% endfor %}
+  </nav>
+</header>
+<div class="md-chip-bar">
+  <div class="md-chip-group">
+    <button class="md-filter-chip active" type="button" data-filter-kind="all">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+      <span>All</span>
+    </button>
+    {% assign all_kinds = site.posts | map: "kind" | uniq %}
+    {% for k in all_kinds %}
+      {% if k and k != "" %}
+        <button class="md-filter-chip" type="button" data-filter-kind="{{ k }}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+          <span>{{ k }}</span>
+        </button>
+      {% endif %}
+    {% endfor %}
+  </div>
+  <span id="feed-count" class="md-feed-counter">{{ site.posts | size }} entries</span>
+</div>
