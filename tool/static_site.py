@@ -3,13 +3,15 @@
 source directory compatible with BOTH Hugo and Jekyll simultaneously.
 
 Usage:
-    static_site.py <vault-or-space-dir> <output-dir> [--theme <name>] [--theme-dir <path>] [--themes-dir <dir>]
+    static_site.py <vault-or-space-dir> <output-dir> [options]
 """
 
 from __future__ import annotations
 
 import argparse
+import colorsys
 import html
+from html.parser import HTMLParser
 import json
 import mimetypes
 import os
@@ -25,6 +27,11 @@ from urllib.parse import unquote as url_unquote
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "static_site"
 
+DEFAULT_SEED_COLOR = "#A0432B"
+DEFAULT_CARD_ORDER = ("body", "bookmark", "attachments", "quotes")
+VALID_CARD_SECTIONS = frozenset(DEFAULT_CARD_ORDER)
+DEFAULT_PAGE_SIZE = 30
+
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif", ".ico")
 VIDEO_EXTS = (".mp4", ".webm", ".mov", ".ogv", ".m4v")
 AUDIO_EXTS = (".mp3", ".ogg", ".wav", ".flac", ".m4a", ".opus")
@@ -37,6 +44,66 @@ UUID_RE = re.compile(
 PARENT_KEYS = frozenset(
     {"reply_to", "replyTo", "in_reply_to", "inReplyTo", "parent", "parent_id", "parentId"}
 )
+
+DEFAULT_LIGHT_TOKENS: dict[str, str] = {
+    "primary": "#a0432b",
+    "on-primary": "#ffffff",
+    "primary-container": "#ffdad2",
+    "on-primary-container": "#3d0600",
+    "secondary": "#77574f",
+    "on-secondary": "#ffffff",
+    "secondary-container": "#ffdad2",
+    "on-secondary-container": "#2c1510",
+    "tertiary": "#6d5d2e",
+    "on-tertiary": "#ffffff",
+    "tertiary-container": "#f7e1a6",
+    "on-tertiary-container": "#241a00",
+    "background": "#fff8f6",
+    "on-background": "#231917",
+    "surface": "#fff8f6",
+    "on-surface": "#231917",
+    "surface-variant": "#f5ddd8",
+    "on-surface-variant": "#53433f",
+    "surface-container-lowest": "#ffffff",
+    "surface-container-low": "#fef1ee",
+    "surface-container": "#f8ebe8",
+    "surface-container-high": "#f2e5e2",
+    "surface-container-highest": "#ece0dd",
+    "outline": "#85736f",
+    "outline-variant": "#d8c2bd",
+    "error": "#ba1a1a",
+    "on-error": "#ffffff",
+}
+
+DEFAULT_DARK_TOKENS: dict[str, str] = {
+    "primary": "#ffb4a2",
+    "on-primary": "#611303",
+    "primary-container": "#802c16",
+    "on-primary-container": "#ffdad2",
+    "secondary": "#e7bdb3",
+    "on-secondary": "#442a23",
+    "secondary-container": "#5d3f38",
+    "on-secondary-container": "#ffdad2",
+    "tertiary": "#dac58c",
+    "on-tertiary": "#3c2f04",
+    "tertiary-container": "#544519",
+    "on-tertiary-container": "#f7e1a6",
+    "background": "#1a110f",
+    "on-background": "#f1dfdb",
+    "surface": "#1a110f",
+    "on-surface": "#f1dfdb",
+    "surface-variant": "#53433f",
+    "on-surface-variant": "#d8c2bd",
+    "surface-container-lowest": "#140c0a",
+    "surface-container-low": "#231917",
+    "surface-container": "#271d1b",
+    "surface-container-high": "#322825",
+    "surface-container-highest": "#3d3230",
+    "outline": "#a08c88",
+    "outline-variant": "#53433f",
+    "error": "#ffb4ab",
+    "on-error": "#690005",
+}
 
 MATERIAL_ICON_PATHS: dict[str, str] = {
     "folder": "M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z",
@@ -76,9 +143,180 @@ MATERIAL_ICON_PATHS: dict[str, str] = {
 }
 
 
+def normalize_hex_color(raw: str) -> str:
+    s = (raw or "").strip()
+    if s.lower().startswith("0x"):
+        s = s[2:]
+        if len(s) == 8:
+            s = s[2:]
+        s = "#" + s
+    if not s.startswith("#"):
+        s = "#" + s
+    if re.fullmatch(r"#[0-9a-fA-F]{3}", s):
+        s = "#" + "".join(ch * 2 for ch in s[1:])
+    if re.fullmatch(r"#[0-9a-fA-F]{6}", s):
+        return s.lower()
+    return ""
+
+
+def _hsl_to_hex(h: float, s: float, l: float) -> str:
+    r, g, b = colorsys.hls_to_rgb(
+        h % 1.0, max(0.0, min(1.0, l)), max(0.0, min(1.0, s))
+    )
+    return f"#{int(round(r * 255)):02x}{int(round(g * 255)):02x}{int(round(b * 255)):02x}"
+
+
+def _relative_luminance(hex_color: str) -> float:
+    c = hex_color.lstrip("#")
+    vals = []
+    for i in (0, 2, 4):
+        ch = int(c[i : i + 2], 16) / 255.0
+        vals.append(ch / 12.92 if ch <= 0.03928 else ((ch + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * vals[0] + 0.7152 * vals[1] + 0.0722 * vals[2]
+
+
+def generate_material_palettes(
+    seed_color: str,
+    overrides: dict[str, str] | None = None,
+) -> tuple[str, dict[str, str], dict[str, str]]:
+    norm_seed = normalize_hex_color(seed_color) or DEFAULT_SEED_COLOR.lower()
+    if norm_seed == DEFAULT_SEED_COLOR.lower():
+        light = dict(DEFAULT_LIGHT_TOKENS)
+        dark = dict(DEFAULT_DARK_TOKENS)
+    else:
+        r = int(norm_seed[1:3], 16) / 255.0
+        g = int(norm_seed[3:5], 16) / 255.0
+        b = int(norm_seed[5:7], 16) / 255.0
+        h, l, s = colorsys.rgb_to_hls(r, g, b)
+        sat = max(s, 0.35) if s > 0.05 else s
+        sec_h = (h + 0.02) % 1.0
+        sec_s = sat * 0.32
+        ter_h = (h + 0.11) % 1.0
+        ter_s = sat * 0.42
+        neu_s = min(sat * 0.16, 0.12)
+
+        light_primary = norm_seed if 0.22 <= l <= 0.52 else _hsl_to_hex(h, sat, 0.38)
+        on_light_primary = "#ffffff" if _relative_luminance(light_primary) < 0.42 else "#1a110f"
+
+        light = {
+            "primary": light_primary,
+            "on-primary": on_light_primary,
+            "primary-container": _hsl_to_hex(h, min(sat * 1.05, 0.90), 0.90),
+            "on-primary-container": _hsl_to_hex(h, min(sat * 1.1, 0.95), 0.13),
+            "secondary": _hsl_to_hex(sec_h, sec_s, 0.39),
+            "on-secondary": "#ffffff",
+            "secondary-container": _hsl_to_hex(sec_h, min(sec_s * 1.3, 0.65), 0.90),
+            "on-secondary-container": _hsl_to_hex(sec_h, min(sec_s * 1.4, 0.70), 0.14),
+            "tertiary": _hsl_to_hex(ter_h, ter_s, 0.36),
+            "on-tertiary": "#ffffff",
+            "tertiary-container": _hsl_to_hex(ter_h, min(ter_s * 1.2, 0.75), 0.89),
+            "on-tertiary-container": _hsl_to_hex(ter_h, min(ter_s * 1.3, 0.80), 0.13),
+            "background": _hsl_to_hex(h, neu_s, 0.985),
+            "on-background": _hsl_to_hex(h, neu_s * 1.2, 0.11),
+            "surface": _hsl_to_hex(h, neu_s, 0.985),
+            "on-surface": _hsl_to_hex(h, neu_s * 1.2, 0.11),
+            "surface-variant": _hsl_to_hex(h, neu_s * 1.4, 0.90),
+            "on-surface-variant": _hsl_to_hex(h, neu_s * 1.2, 0.29),
+            "surface-container-lowest": "#ffffff",
+            "surface-container-low": _hsl_to_hex(h, neu_s * 1.1, 0.965),
+            "surface-container": _hsl_to_hex(h, neu_s * 1.15, 0.945),
+            "surface-container-high": _hsl_to_hex(h, neu_s * 1.2, 0.922),
+            "surface-container-highest": _hsl_to_hex(h, neu_s * 1.25, 0.898),
+            "outline": _hsl_to_hex(h, neu_s, 0.48),
+            "outline-variant": _hsl_to_hex(h, neu_s * 1.2, 0.80),
+            "error": "#ba1a1a",
+            "on-error": "#ffffff",
+        }
+
+        dark = {
+            "primary": _hsl_to_hex(h, min(sat * 1.05, 0.92), 0.79),
+            "on-primary": _hsl_to_hex(h, min(sat * 1.1, 0.95), 0.20),
+            "primary-container": _hsl_to_hex(h, sat, 0.30),
+            "on-primary-container": _hsl_to_hex(h, min(sat * 1.05, 0.90), 0.90),
+            "secondary": _hsl_to_hex(sec_h, min(sec_s * 1.25, 0.60), 0.78),
+            "on-secondary": _hsl_to_hex(sec_h, min(sec_s * 1.3, 0.65), 0.21),
+            "secondary-container": _hsl_to_hex(sec_h, sec_s, 0.30),
+            "on-secondary-container": _hsl_to_hex(sec_h, min(sec_s * 1.3, 0.65), 0.90),
+            "tertiary": _hsl_to_hex(ter_h, min(ter_s * 1.15, 0.70), 0.76),
+            "on-tertiary": _hsl_to_hex(ter_h, min(ter_s * 1.2, 0.75), 0.19),
+            "tertiary-container": _hsl_to_hex(ter_h, ter_s, 0.28),
+            "on-tertiary-container": _hsl_to_hex(ter_h, min(ter_s * 1.2, 0.75), 0.89),
+            "background": _hsl_to_hex(h, neu_s * 1.1, 0.085),
+            "on-background": _hsl_to_hex(h, neu_s * 1.1, 0.90),
+            "surface": _hsl_to_hex(h, neu_s * 1.1, 0.085),
+            "on-surface": _hsl_to_hex(h, neu_s * 1.1, 0.90),
+            "surface-variant": _hsl_to_hex(h, neu_s * 1.2, 0.29),
+            "on-surface-variant": _hsl_to_hex(h, neu_s * 1.1, 0.80),
+            "surface-container-lowest": _hsl_to_hex(h, neu_s * 1.1, 0.06),
+            "surface-container-low": _hsl_to_hex(h, neu_s * 1.1, 0.115),
+            "surface-container": _hsl_to_hex(h, neu_s * 1.15, 0.135),
+            "surface-container-high": _hsl_to_hex(h, neu_s * 1.2, 0.175),
+            "surface-container-highest": _hsl_to_hex(h, neu_s * 1.25, 0.22),
+            "outline": _hsl_to_hex(h, neu_s, 0.58),
+            "outline-variant": _hsl_to_hex(h, neu_s * 1.2, 0.29),
+            "error": "#ffb4ab",
+            "on-error": "#690005",
+        }
+
+    if overrides:
+        for k, v in overrides.items():
+            hex_v = normalize_hex_color(v)
+            if not hex_v:
+                continue
+            clean_k = k.strip().lower().replace("_", "-")
+            if clean_k.startswith("dark-"):
+                tok = clean_k[5:]
+                if tok in dark:
+                    dark[tok] = hex_v
+            elif clean_k.startswith("light-"):
+                tok = clean_k[6:]
+                if tok in light:
+                    light[tok] = hex_v
+            else:
+                if clean_k in light:
+                    light[clean_k] = hex_v
+                if clean_k in dark and clean_k == "primary":
+                    dark[clean_k] = hex_v
+
+    return norm_seed, light, dark
+
+
+def normalize_card_order(raw: str | list[str] | tuple[str, ...] | None) -> list[str]:
+    if not raw:
+        return list(DEFAULT_CARD_ORDER)
+    if isinstance(raw, str):
+        tokens = [t.strip().lower() for t in re.split(r"[,;\s]+", raw) if t.strip()]
+    else:
+        tokens = [str(t).strip().lower() for t in raw if str(t).strip()]
+
+    aliases = {
+        "content": "body",
+        "text": "body",
+        "post": "body",
+        "bookmarks": "bookmark",
+        "link": "bookmark",
+        "preview": "bookmark",
+        "card": "bookmark",
+        "attachment": "attachments",
+        "media": "attachments",
+        "files": "attachments",
+        "quote": "quotes",
+        "quotecards": "quotes",
+        "quote_cards": "quotes",
+    }
+
+    order: list[str] = []
+    for tok in tokens:
+        canon = aliases.get(tok, tok)
+        if canon in VALID_CARD_SECTIONS and canon not in order:
+            order.append(canon)
+    for fallback in DEFAULT_CARD_ORDER:
+        if fallback not in order:
+            order.append(fallback)
+    return order
+
+
 def parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
-    """Returns (meta_dict, body_html). Tolerates missing/malformed
-    Cartoria <!--- {json} ---> frontmatter."""
     if not text.startswith("<!---"):
         return {}, text
     end = text.find("--->", 4)
@@ -401,9 +639,6 @@ def resolve_space_icon(
 
 
 def parse_ref_target(raw_val: str) -> tuple[str, str, str]:
-    """Parses any entry reference (ID, `<space>/<id>`, `cartoria://...`,
-    `../<space>/entries/<id>.html`, `#<id>`, `[[...]]`, or URL) into
-    `(space_hint, entry_id, external_url)`."""
     val = html.unescape(raw_val or "").strip()
     if not val:
         return "", "", ""
@@ -412,7 +647,6 @@ def parse_ref_target(raw_val: str) -> tuple[str, str, str]:
         val = val[2:-2].split("|", 1)[0].strip()
 
     if val.startswith(("http://", "https://")):
-        # Check if URL contains a UUID (e.g. local preview or self-hosted Cartoria link)
         uuid_hits = UUID_RE.findall(val)
         if uuid_hits:
             return "", uuid_hits[-1], val
@@ -442,7 +676,6 @@ def parse_ref_target(raw_val: str) -> tuple[str, str, str]:
             if qs.get(qk):
                 return parse_ref_target(qs[qk][0])
 
-    # Handle cartoria://spaces/<space>/entries/<id> or cartoria://<space>/<id> or entry:<id>
     if "://" in clean:
         clean = clean.split("://", 1)[1].strip("/")
     elif clean.lower().startswith(("entry:", "post:", "quote:", "cartoria:")):
@@ -480,7 +713,6 @@ def _coerce_id_str(val: Any) -> str:
 
 
 def extract_ref_details(ref: Any) -> tuple[str, str, str, dict[str, Any]]:
-    """Extracts `(space_hint, entry_id, external_url, raw_dict)` from any reply or quote ref."""
     if not ref:
         return "", "", "", {}
     if isinstance(ref, str):
@@ -527,8 +759,6 @@ def resolve_entry_ref(
     ref: Any,
     entry_lookup: dict[str, dict[str, Any]],
 ) -> dict[str, Any] | None:
-    """Resolves a reply or quote reference against the global vault index
-    (supporting same-space, cross-space, UUID extraction, and external URLs)."""
     space_hint, ref_id, ref_url, ref_dict = extract_ref_details(ref)
     if not ref_id and not ref_url:
         return None
@@ -603,9 +833,6 @@ def _scan_meta_for_entry_ids(
     out_refs: list[Any],
     current_key: str = "",
 ) -> None:
-    """Recursively scans frontmatter metadata for any entry IDs / UUIDs
-    (outside `id` and `reply_to`/`parent`) so quotes stored under any field name
-    or nested object are always discovered."""
     if current_key in PARENT_KEYS or current_key in {"id", "space_id", "spaceId"}:
         return
     if isinstance(obj, str):
@@ -625,8 +852,6 @@ def collect_quote_refs(
     raw_body: str,
     entry_lookup: dict[str, dict[str, Any]],
 ) -> list[Any]:
-    """Extracts quote references from frontmatter or HTML body across all
-    Cartoria schema variants (same-space and cross-space)."""
     refs: list[Any] = []
     own_id = str(meta.get("id") or "").strip()
 
@@ -703,10 +928,8 @@ def collect_quote_refs(
                 elif sub:
                     refs.append(sub)
 
-    # Scan all remaining frontmatter values for vault entry UUIDs
     _scan_meta_for_entry_ids(meta, entry_lookup, own_id, refs)
 
-    # Check HTML attributes (including custom tags like <cartoria-quote ...>)
     for m in re.finditer(
         r'\bdata-(?:quote(?:d|-id|-of|-entry|-post)?|entry-id|post-id|ref|target)=(["\'])([^"\']+)\1',
         raw_body,
@@ -721,13 +944,11 @@ def collect_quote_refs(
     ):
         refs.append(m.group(2))
 
-    # Wiki-links [[...]] or cartoria:// URIs anywhere in body
     for m in re.finditer(r'\[\[([^\]]+)\]\]', raw_body):
         refs.append(m.group(1))
     for m in re.finditer(r'cartoria://[^\s"\'<>]+', raw_body, re.IGNORECASE):
         refs.append(m.group(0))
 
-    # If kind == "quote" and no explicit quote field was matched, inspect fallback fields/links
     kind = str(meta.get("kind") or "").strip().lower()
     if kind == "quote" and not refs:
         for fallback_key in ("parent", "parent_id", "parentId", "source", "target", "ref", "url"):
@@ -746,7 +967,7 @@ def collect_quote_refs(
 
 def render_inline_space_icon(icon_type: str, icon_value: str) -> str:
     if icon_type == "image" and icon_value:
-        return f'<img class="md-avatar-img" src="{_esc(icon_value)}" alt="" loading="lazy">'
+        return f'<img class="md-avatar-img" src="{_esc(icon_value)}" alt="" loading="lazy" decoding="async">'
     if icon_type == "emoji" and icon_value:
         return f'<span class="md-avatar-emoji" aria-hidden="true">{_esc(icon_value)}</span>'
     if icon_type == "svg" and icon_value:
@@ -755,8 +976,6 @@ def render_inline_space_icon(icon_type: str, icon_value: str) -> str:
 
 
 def render_quote_card_html(quote_info: dict[str, Any] | None, current_space_slug: str) -> str:
-    """Renders a Bluesky-style embedded Quote Card (supporting cross-space quotes
-    with space icon, cross-space badge, excerpt, and image thumbnail)."""
     if not quote_info:
         return ""
 
@@ -808,7 +1027,7 @@ def render_quote_card_html(quote_info: dict[str, Any] | None, current_space_slug
 
     if q_thumb:
         parts.append(
-            f'<div class="md-quote-thumb"><img src="{_esc(q_thumb)}" alt="" loading="lazy"></div>'
+            f'<div class="md-quote-thumb"><img src="{_esc(q_thumb)}" alt="" loading="lazy" decoding="async"></div>'
         )
 
     parts.append(tag_close)
@@ -950,7 +1169,7 @@ def render_bookmark_card_html(bm: dict[str, str]) -> str:
     if image:
         parts.append(
             f'<div class="md-bookmark-image">'
-            f'<img src="{_esc(image)}" alt="{_esc(title)}" loading="lazy" '
+            f'<img src="{_esc(image)}" alt="{_esc(title)}" loading="lazy" decoding="async" '
             f'onerror="this.parentElement.style.display=\'none\'">'
             f"</div>"
         )
@@ -974,6 +1193,126 @@ def render_bookmark_card_html(bm: dict[str, str]) -> str:
     return "\n".join(parts)
 
 
+def add_lazy_img_attrs(html_body: str) -> str:
+    def _patch_img(match: re.Match[str]) -> str:
+        tag = match.group(0)
+        if not re.search(r"\bloading\s*=", tag, re.IGNORECASE):
+            tag = tag[:-1] + ' loading="lazy">'
+        if not re.search(r"\bdecoding\s*=", tag, re.IGNORECASE):
+            tag = tag[:-1] + ' decoding="async">'
+        return tag
+
+    return re.sub(r"<img\b[^>]*>", _patch_img, html_body, flags=re.IGNORECASE)
+
+
+_MEDIA_TAG_RE = re.compile(r"<(audio|video)\b([^>]*)>", re.IGNORECASE)
+_PRELOAD_ATTR_RE = re.compile(r'\bpreload\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)', re.IGNORECASE)
+
+
+def normalize_media_preload(html_text: str) -> str:
+    def _repl(match: re.Match[str]) -> str:
+        tag = match.group(1).lower()
+        attrs = match.group(2)
+        if _PRELOAD_ATTR_RE.search(attrs):
+            attrs = _PRELOAD_ATTR_RE.sub('preload="metadata"', attrs)
+        else:
+            attrs = f'{attrs} preload="metadata"'
+        return f"<{tag}{attrs}>"
+
+    return _MEDIA_TAG_RE.sub(_repl, html_text)
+
+
+from html.parser import HTMLParser
+
+_URL_RE = re.compile(r'(?i)\bhttps?://[^\s<>"\']+')
+_LINKIFY_SKIP_TAGS = frozenset({"a", "code", "pre", "script", "style", "textarea", "svg", "math"})
+_VOID_TAGS = frozenset({
+    "area", "base", "br", "col", "embed", "hr", "img", "input",
+    "link", "meta", "param", "source", "track", "wbr",
+})
+
+
+def _split_trailing_url_punct(raw_url: str) -> tuple[str, str]:
+    url = raw_url
+    suffix = ""
+    while url:
+        ch = url[-1]
+        if ch in ".,;:!?":
+            suffix = ch + suffix
+            url = url[:-1]
+        elif ch == ")" and url.count(")") > url.count("("):
+            suffix = ch + suffix
+            url = url[:-1]
+        elif ch == "]" and url.count("]") > url.count("["):
+            suffix = ch + suffix
+            url = url[:-1]
+        elif ch == "}" and url.count("}") > url.count("{"):
+            suffix = ch + suffix
+            url = url[:-1]
+        else:
+            break
+    return url, suffix
+
+
+def _linkify_text(text: str) -> str:
+    if "http" not in text.lower():
+        return html.escape(text, quote=False)
+
+    out: list[str] = []
+    last = 0
+    for m in _URL_RE.finditer(text):
+        out.append(html.escape(text[last : m.start()], quote=False))
+        clean_url, trailing = _split_trailing_url_punct(m.group(0))
+        if clean_url:
+            escaped_href = html.escape(clean_url, quote=True)
+            escaped_label = html.escape(clean_url, quote=False)
+            out.append(
+                f'<a href="{escaped_href}" target="_blank" rel="noopener noreferrer">{escaped_label}</a>'
+            )
+        out.append(html.escape(trailing, quote=False))
+        last = m.end()
+    out.append(html.escape(text[last:], quote=False))
+    return "".join(out)
+
+
+class _HtmlLinkifier(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.skip_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        raw = self.get_starttag_text()
+        self.parts.append(raw if raw is not None else f"<{tag}>")
+        if tag.lower() in _LINKIFY_SKIP_TAGS and tag.lower() not in _VOID_TAGS:
+            self.skip_depth += 1
+
+    def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        raw = self.get_starttag_text()
+        self.parts.append(raw if raw is not None else f"<{tag}/>")
+
+    def handle_endtag(self, tag: str) -> None:
+        self.parts.append(f"</{tag}>")
+        if tag.lower() in _LINKIFY_SKIP_TAGS and self.skip_depth > 0:
+            self.skip_depth -= 1
+
+    def handle_data(self, data: str) -> None:
+        if self.skip_depth > 0:
+            self.parts.append(html.escape(data, quote=False))
+        else:
+            self.parts.append(_linkify_text(data))
+
+    def handle_comment(self, data: str) -> None:
+        self.parts.append(f"<!--{data}-->")
+
+
+def linkify_html(html_text: str) -> str:
+    parser = _HtmlLinkifier()
+    parser.feed(html_text)
+    parser.close()
+    return "".join(parser.parts)
+
+
 def rewrite_body_links_and_quotes(
     html_body: str,
     space_slug: str,
@@ -982,10 +1321,6 @@ def rewrite_body_links_and_quotes(
     inline_quoted_keys: set[str],
     discovered_quote_infos: list[dict[str, Any]],
 ) -> str:
-    """Rewrites all file/drive links to /drive/<space-slug>/..., resolves
-    internal links to other Cartoria entries to /<space>/<id>/, and upgrades
-    inline quote blocks and entry links into rich quote cards."""
-
     def _try_resolve_href_as_entry(href_val: str) -> dict[str, Any] | None:
         cleaned = html.unescape(href_val or "").strip()
         if not cleaned or cleaned.startswith(("data:", "blob:", "mailto:", "tel:")):
@@ -997,7 +1332,6 @@ def rewrite_body_links_and_quotes(
             return qi
         return None
 
-    # 1. Custom quote tags (<cartoria-quote .../>, <quote ...>, <entry-embed ...>)
     def _replace_custom_quote_tag(match: re.Match[str]) -> str:
         attrs = match.group(2)
         qi = resolve_entry_ref(attrs, entry_lookup)
@@ -1015,7 +1349,6 @@ def rewrite_body_links_and_quotes(
         flags=re.IGNORECASE | re.DOTALL,
     )
 
-    # 2. Explicit quote containers: <tag data-quote*="..."> or <tag data-entry-id="...">
     def _replace_data_quote_tag(match: re.Match[str]) -> str:
         ref_val = match.group(3)
         qi = resolve_entry_ref(ref_val, entry_lookup)
@@ -1033,7 +1366,6 @@ def rewrite_body_links_and_quotes(
         flags=re.IGNORECASE | re.DOTALL,
     )
 
-    # 3. <blockquote> with cite="..." or containing a link/UUID to another vault entry
     def _replace_blockquote(match: re.Match[str]) -> str:
         open_tag, inner = match.group(1), match.group(2)
         cite_m = re.search(r'\bcite=(["\'])([^"\']+)\1', open_tag, re.IGNORECASE)
@@ -1060,7 +1392,6 @@ def rewrite_body_links_and_quotes(
         flags=re.IGNORECASE | re.DOTALL,
     )
 
-    # 4. Standalone <p><a href="...">...</a></p> or <p>[[...]]</p> -> inline quote card
     def _replace_standalone_entry_link(match: re.Match[str]) -> str:
         href_val = match.group(2)
         qi = _try_resolve_href_as_entry(href_val)
@@ -1077,7 +1408,6 @@ def rewrite_body_links_and_quotes(
         flags=re.IGNORECASE | re.DOTALL,
     )
 
-    # 5. Rewrite remaining src / href / poster attributes & record inline entry mentions
     def _rewrite_attr(match: re.Match[str]) -> str:
         attr, quote, target = match.group(1), match.group(2), match.group(3)
         stripped = html.unescape(target).strip()
@@ -1114,12 +1444,15 @@ def rewrite_body_links_and_quotes(
 
         return match.group(0)
 
-    return re.sub(
+    rewritten = re.sub(
         r'\b(src|href|poster)=(["\'])([^"\']+)\2',
         _rewrite_attr,
         html_body,
         flags=re.IGNORECASE,
     )
+    rewritten = normalize_media_preload(rewritten)
+    rewritten = linkify_html(rewritten)
+    return add_lazy_img_attrs(rewritten)
 
 
 def normalize_attachments(
@@ -1252,8 +1585,10 @@ def render_attachments_html(
     existing_body: str,
     skip_urls: set[str] | None = None,
 ) -> str:
-    blocks: list[str] = []
+    media_blocks: list[str] = []
+    file_blocks: list[str] = []
     skip = skip_urls or set()
+
     for att in attachments:
         url = att["url"]
         if url in skip:
@@ -1270,33 +1605,40 @@ def render_attachments_html(
             continue
 
         if kind == "image":
-            blocks.append(
+            media_blocks.append(
                 f'<figure class="md-attachment">'
                 f'<a href="{_esc(url)}" target="_blank" rel="noopener">'
-                f'<img src="{_esc(url)}" alt="{_esc(alt)}" loading="lazy">'
+                f'<img src="{_esc(url)}" alt="{_esc(alt)}" loading="lazy" decoding="async">'
                 f"</a>"
                 f"</figure>"
             )
         elif kind == "video":
-            blocks.append(
+            media_blocks.append(
                 f'<figure class="md-attachment">'
                 f'<video controls preload="metadata" src="{_esc(url)}"></video>'
                 f"</figure>"
             )
         elif kind == "audio":
-            blocks.append(
-                f'<figure class="md-attachment">'
+            file_blocks.append(
+                f'<figure class="md-attachment md-attachment--audio">'
                 f'<audio controls preload="metadata" src="{_esc(url)}"></audio>'
                 f"</figure>"
             )
         else:
-            blocks.append(
+            file_blocks.append(
                 f'<a class="md-file-chip" href="{_esc(url)}" target="_blank" rel="noopener">'
                 f'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 6v11.5a4 4 0 0 1-8 0V5a2.5 2.5 0 0 1 5 0v10.5a1 1 0 0 1-2 0V6H10v9.5a2.5 2.5 0 0 0 5 0V5a4 4 0 0 0-8 0v12.5a5.5 5.5 0 0 0 11 0V6h-1.5z"/></svg>'
                 f"<span>{_esc(name)}</span>"
                 f"</a>"
             )
-    return "\n".join(blocks)
+
+    out: list[str] = []
+    if media_blocks:
+        grid_cls = "md-attachments--grid" if len(media_blocks) > 1 else "md-attachments--single"
+        out.append(f'<div class="md-attachments {grid_cls}">' + "\n".join(media_blocks) + "</div>")
+    if file_blocks:
+        out.extend(file_blocks)
+    return "\n".join(out)
 
 
 def get_parent_ref(meta: dict[str, Any]) -> Any:
@@ -1427,6 +1769,11 @@ def render_ssg_post(
     descendants = build_thread_descendants(entry, children_map)
     direct_reply_count = len(children_map.get(pid, []))
     immediate_parent = ancestors[-1] if ancestors else None
+    has_in_vault_parent = bool(
+        immediate_parent
+        and immediate_parent.get("in_vault")
+        and immediate_parent.get("is_exported")
+    )
 
     quoting_entries = sorted(
         quotes_by_map.get(pid, []),
@@ -1451,7 +1798,10 @@ def render_ssg_post(
         f"space_icon_value: {yaml_quote(space_icon['value'])}",
         f"kinds: [{yaml_quote(kind)}]",
         f"kind: {yaml_quote(kind)}",
+        f"is_reply: {'true' if immediate_parent else 'false'}",
+        f"has_in_vault_parent: {'true' if has_in_vault_parent else 'false'}",
         f"reply_count: {direct_reply_count}",
+        f"total_reply_count: {len(descendants)}",
         f"quote_count: {quote_count}",
     ]
     if updated_raw:
@@ -1606,8 +1956,10 @@ def collect_space(
 def prepare_rendered_bodies(
     spaces: list[dict[str, Any]],
     entry_lookup: dict[str, dict[str, Any]],
+    card_order: list[str] | None = None,
 ) -> None:
-    # First pass: normalize file attachments, rewrite links/inline quotes, and resolve thumbnails
+    section_order = normalize_card_order(card_order)
+
     for space in spaces:
         slug = space["slug"]
         drive_index = space["drive_index"]
@@ -1648,7 +2000,6 @@ def prepare_rendered_bodies(
                 if img_match:
                     entry["thumb_url"] = img_match.group(2)
 
-    # Second pass: assemble final HTML body (bookmark card, body, quote cards, attachments)
     for space in spaces:
         slug = space["slug"]
         drive_index = space["drive_index"]
@@ -1712,18 +2063,55 @@ def prepare_rendered_bodies(
             attachments_html = render_attachments_html(
                 entry["attachments"], body, skip_urls=skip_att_urls
             )
+            bookmark_html = render_bookmark_card_html(bm_info) if bm_info else ""
+            quotes_html = "\n\n".join(quote_blocks) if quote_blocks else ""
 
-            parts: list[str] = []
-            if bm_info:
-                parts.append(render_bookmark_card_html(bm_info))
-            if body:
-                parts.append(body)
-            if quote_blocks:
-                parts.extend(quote_blocks)
-            if attachments_html:
-                parts.append(attachments_html)
+            section_map = {
+                "body": body,
+                "bookmark": bookmark_html,
+                "attachments": attachments_html,
+                "quotes": quotes_html,
+            }
 
+            parts = [section_map[sec] for sec in section_order if section_map.get(sec)]
             entry["rendered_body"] = "\n\n".join(parts)
+
+
+def write_search_index(
+    exported_spaces: list[dict[str, Any]],
+    out_root: Path,
+) -> None:
+    records: list[dict[str, Any]] = []
+    for space in exported_spaces:
+        for e in space["entries"]:
+            raw_tags = e["meta"].get("tags") or []
+            tags = (
+                [str(t).strip() for t in raw_tags if str(t).strip()]
+                if isinstance(raw_tags, list)
+                else []
+            )
+            plain_body = strip_html(e["raw_body"])
+            ext_url = str(e["meta"].get("url") or "").strip()
+            records.append(
+                {
+                    "u": e["permalink"],
+                    "t": e["title"],
+                    "xt": bool(e["has_explicit_title"]),
+                    "x": e["excerpt"],
+                    "b": plain_body if plain_body != e["excerpt"] else "",
+                    "l": ext_url,
+                    "s": e["space_slug"],
+                    "sn": e["space_name"],
+                    "k": e["kind"].lower(),
+                    "d": e["date_display"],
+                    "a": e["author"],
+                    "g": tags,
+                }
+            )
+    (out_root / "search-index.json").write_text(
+        json.dumps(records, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
 
 
 def write_space_outputs(
@@ -1785,17 +2173,48 @@ def write_space_outputs(
     print(f"  [ok] {name}: {len(entries)} post(s) -> /{slug}/<id>/")
 
 
-def detect_existing_hugo_theme(out_root: Path) -> tuple[str, str]:
+def detect_existing_site_settings(out_root: Path) -> dict[str, Any]:
+    settings: dict[str, Any] = {
+        "theme": "",
+        "themes_dir": "",
+        "seed_color": "",
+        "card_order": "",
+        "page_size": 0,
+        "home_threads": None,
+        "color_overrides": {},
+    }
     existing_cfg = out_root / "hugo.toml"
     if not existing_cfg.is_file():
-        return "", ""
+        return settings
     text = existing_cfg.read_text(encoding="utf-8", errors="replace")
-    theme_m = re.search(r'^\s*theme\s*=\s*["\']([^"\']+)["\']', text, re.MULTILINE)
-    tdir_m = re.search(r'^\s*themesDir\s*=\s*["\']([^"\']+)["\']', text, re.MULTILINE)
-    return (
-        theme_m.group(1).strip() if theme_m else "",
-        tdir_m.group(1).strip() if tdir_m else "",
-    )
+
+    def _m(pattern: str) -> str:
+        hit = re.search(pattern, text, re.MULTILINE)
+        return hit.group(1).strip() if hit else ""
+
+    settings["theme"] = _m(r'^\s*theme\s*=\s*["\']([^"\']+)["\']')
+    settings["themes_dir"] = _m(r'^\s*themesDir\s*=\s*["\']([^"\']+)["\']')
+    settings["seed_color"] = _m(r'^\s*seed_color\s*=\s*["\']([^"\']+)["\']')
+    settings["card_order"] = _m(r'^\s*card_order\s*=\s*["\']([^"\']+)["\']')
+
+    ps_str = _m(r'^\s*pagerSize\s*=\s*(\d+)')
+    if ps_str.isdigit():
+        settings["page_size"] = int(ps_str)
+
+    ht_str = _m(r'^\s*home_threads\s*=\s*(true|false)')
+    if ht_str in ("true", "false"):
+        settings["home_threads"] = ht_str == "true"
+
+    colors_sec = re.search(r'^\s*\[params\.colors\]\s*$([\s\S]*?)(?:^\s*\[|\Z)', text, re.MULTILINE)
+    if colors_sec:
+        overrides: dict[str, str] = {}
+        for line in colors_sec.group(1).splitlines():
+            kv = re.match(r'^\s*([a-zA-Z0-9_-]+)\s*=\s*["\']([^"\']+)["\']', line)
+            if kv:
+                overrides[kv.group(1)] = kv.group(2).strip()
+        settings["color_overrides"] = overrides
+
+    return settings
 
 
 def cleanup_legacy_root_layouts(out_root: Path) -> None:
@@ -1810,6 +2229,7 @@ def cleanup_legacy_root_layouts(out_root: Path) -> None:
         "partials/header.html",
         "partials/card.html",
         "partials/space_icon.html",
+        "partials/pagination.html",
     }
     for rel in builtin_rel_paths:
         f = legacy_dir / rel
@@ -1827,6 +2247,24 @@ def cleanup_legacy_root_layouts(out_root: Path) -> None:
         pass
 
 
+def format_toml_color_overrides(overrides: dict[str, str]) -> str:
+    if not overrides:
+        return ""
+    lines = ["\n[params.colors]"]
+    for k, v in sorted(overrides.items()):
+        lines.append(f"  {k} = {json.dumps(v, ensure_ascii=False)}")
+    return "\n".join(lines) + "\n"
+
+
+def format_yaml_color_overrides(overrides: dict[str, str]) -> str:
+    if not overrides:
+        return ""
+    lines = ["colors:"]
+    for k, v in sorted(overrides.items()):
+        lines.append(f"  {k}: {yaml_quote(v)}")
+    return "\n".join(lines) + "\n"
+
+
 def install_theme_and_configs(
     spaces: list[dict[str, Any]],
     out_root: Path,
@@ -1835,9 +2273,16 @@ def install_theme_and_configs(
     hugo_theme: str | None = None,
     hugo_theme_dir: Path | None = None,
     hugo_themes_dir: str | None = None,
+    seed_color: str | None = None,
+    color_overrides: dict[str, str] | None = None,
+    card_order: list[str] | None = None,
+    page_size: int | None = None,
+    home_threads: bool | None = None,
 ) -> None:
     if not TEMPLATE_DIR.is_dir():
         sys.exit(f"error: template directory not found at {TEMPLATE_DIR}")
+
+    existing = detect_existing_site_settings(out_root)
 
     mount_blocks: list[str] = []
     for s in spaces:
@@ -1873,23 +2318,42 @@ def install_theme_and_configs(
             shutil.copytree(hugo_theme_dir, dest_theme, dirs_exist_ok=True)
         hugo_theme = theme_name
 
-    existing_theme, existing_themes_dir = detect_existing_hugo_theme(out_root)
     active_theme = (
         hugo_theme
         or os.environ.get("HUGO_THEME", "").strip()
-        or existing_theme
+        or existing["theme"]
         or "cartoria"
     )
     active_themes_dir = (
         hugo_themes_dir
         or os.environ.get("HUGO_THEMESDIR", "").strip()
-        or existing_themes_dir
+        or existing["themes_dir"]
     )
     themes_dir_line = (
         f"themesDir = {json.dumps(active_themes_dir, ensure_ascii=False)}\n"
         if active_themes_dir
         else ""
     )
+
+    merged_overrides = dict(existing["color_overrides"])
+    if color_overrides:
+        merged_overrides.update(color_overrides)
+
+    resolved_seed, light_tokens, dark_tokens = generate_material_palettes(
+        seed_color or existing["seed_color"] or DEFAULT_SEED_COLOR,
+        overrides=merged_overrides,
+    )
+
+    active_order = normalize_card_order(card_order or existing["card_order"])
+    active_order_str = ",".join(active_order)
+    active_page_size = max(1, int(page_size or existing["page_size"] or DEFAULT_PAGE_SIZE))
+    if home_threads is not None:
+        active_home_threads = bool(home_threads)
+    elif existing["home_threads"] is not None:
+        active_home_threads = bool(existing["home_threads"])
+    else:
+        active_home_threads = False
+    home_threads_str = "true" if active_home_threads else "false"
 
     brand_icon_type = single_space["space_icon"]["type"] if single_space else "letter"
     brand_icon_value = single_space["space_icon"]["value"] if single_space else "C"
@@ -1899,8 +2363,15 @@ def install_theme_and_configs(
         hugo_tpl.replace("__SITE_TITLE__", json.dumps(site_title, ensure_ascii=False))
         .replace("__HUGO_THEME__", json.dumps(active_theme, ensure_ascii=False))
         .replace("__THEMES_DIR_LINE__", themes_dir_line)
+        .replace("__PAGE_SIZE__", str(active_page_size))
+        .replace("__HOME_THREADS__", home_threads_str)
         .replace("__BRAND_ICON_TYPE__", json.dumps(brand_icon_type, ensure_ascii=False))
         .replace("__BRAND_ICON_VALUE__", json.dumps(brand_icon_value, ensure_ascii=False))
+        .replace("__SEED_COLOR__", json.dumps(resolved_seed, ensure_ascii=False))
+        .replace("__THEME_COLOR_LIGHT__", json.dumps(light_tokens["primary"], ensure_ascii=False))
+        .replace("__THEME_COLOR_DARK__", json.dumps(dark_tokens["surface"], ensure_ascii=False))
+        .replace("__CARD_ORDER__", json.dumps(active_order_str, ensure_ascii=False))
+        .replace("__COLOR_OVERRIDES__", format_toml_color_overrides(merged_overrides))
         .replace("__SPACE_MOUNTS__", "\n\n".join(mount_blocks))
     )
     (out_root / "hugo.toml").write_text(hugo_cfg, encoding="utf-8")
@@ -1908,10 +2379,26 @@ def install_theme_and_configs(
     jekyll_tpl = (TEMPLATE_DIR / "config" / "_config.yml.in").read_text(encoding="utf-8")
     jekyll_cfg = (
         jekyll_tpl.replace("__SITE_TITLE__", yaml_quote(site_title))
+        .replace("__PAGE_SIZE__", str(active_page_size))
+        .replace("__HOME_THREADS__", home_threads_str)
         .replace("__BRAND_ICON_TYPE__", yaml_quote(brand_icon_type))
         .replace("__BRAND_ICON_VALUE__", yaml_quote(brand_icon_value))
+        .replace("__SEED_COLOR__", yaml_quote(resolved_seed))
+        .replace("__THEME_COLOR_LIGHT__", yaml_quote(light_tokens["primary"]))
+        .replace("__THEME_COLOR_DARK__", yaml_quote(dark_tokens["surface"]))
+        .replace("__CARD_ORDER__", yaml_quote(active_order_str))
+        .replace("__COLOR_OVERRIDES__", format_yaml_color_overrides(merged_overrides))
     )
     (out_root / "_config.yml").write_text(jekyll_cfg, encoding="utf-8")
+
+    light_css = "\n".join(f"  --md-sys-color-{k}: {v};" for k, v in light_tokens.items())
+    dark_css = "\n".join(f"  --md-sys-color-{k}: {v};" for k, v in dark_tokens.items())
+    tokens_css = (
+        "/* Auto-generated by Cartoria static_site.py — do not edit directly; use custom.css */\n"
+        f":root {{\n{light_css}\n}}\n\n"
+        f"@media (prefers-color-scheme: dark) {{\n  :root:not([data-theme=\"light\"]) {{\n{dark_css}\n  }}\n}}\n\n"
+        f":root[data-theme=\"dark\"] {{\n{dark_css}\n}}\n"
+    )
 
     (out_root / "_index.md").write_text(
         f"---\ntitle: {yaml_quote(site_title)}\n---\n", encoding="utf-8"
@@ -1921,6 +2408,25 @@ def install_theme_and_configs(
     )
 
     shutil.copytree(TEMPLATE_DIR / "assets", out_root / "assets", dirs_exist_ok=True)
+    (out_root / "assets" / "theme-tokens.css").write_text(tokens_css, encoding="utf-8")
+    (cartoria_theme_dir / "static" / "assets" / "theme-tokens.css").write_text(
+        tokens_css, encoding="utf-8"
+    )
+
+    custom_css_out = out_root / "assets" / "custom.css"
+    if not custom_css_out.exists():
+        custom_css_out.write_text(
+            "/* Custom user CSS overrides — preserved across static_site.py runs */\n",
+            encoding="utf-8",
+        )
+    custom_css_theme = cartoria_theme_dir / "static" / "assets" / "custom.css"
+    if custom_css_out.is_file():
+        shutil.copy2(custom_css_out, custom_css_theme)
+
+    search_index_out = out_root / "search-index.json"
+    if not search_index_out.exists():
+        search_index_out.write_text("[]", encoding="utf-8")
+
     shutil.copytree(TEMPLATE_DIR / "jekyll" / "_layouts", out_root / "_layouts", dirs_exist_ok=True)
     shutil.copytree(TEMPLATE_DIR / "jekyll" / "_includes", out_root / "_includes", dirs_exist_ok=True)
 
@@ -1951,11 +2457,19 @@ def main(
     hugo_theme: str | None = None,
     hugo_theme_dir: Path | None = None,
     hugo_themes_dir: str | None = None,
+    seed_color: str | None = None,
+    color_overrides: dict[str, str] | None = None,
+    card_order: list[str] | None = None,
+    page_size: int | None = None,
+    home_threads: bool | None = None,
 ) -> None:
     if not vault.exists() or not vault.is_dir():
         sys.exit(f"error: {vault} is not a directory")
 
     out.mkdir(parents=True, exist_ok=True)
+    existing = detect_existing_site_settings(out)
+    effective_order = normalize_card_order(card_order or existing["card_order"])
+
     if (out / "_posts").exists():
         shutil.rmtree(out / "_posts")
 
@@ -2009,7 +2523,7 @@ def main(
             exported_spaces.append(space_data)
         register_space_entries(space_data, entry_lookup)
 
-    prepare_rendered_bodies(all_spaces, entry_lookup)
+    prepare_rendered_bodies(all_spaces, entry_lookup, card_order=effective_order)
 
     children_map: dict[str, list[dict[str, Any]]] = {}
     quotes_by_map: dict[str, list[dict[str, Any]]] = {}
@@ -2027,6 +2541,8 @@ def main(
     for space_data in exported_spaces:
         write_space_outputs(space_data, out, entry_lookup, children_map, quotes_by_map)
 
+    write_search_index(exported_spaces, out)
+
     single_space = exported_spaces[0] if len(exported_spaces) == 1 else None
     site_title = single_space["name"] if single_space else "Cartoria"
     install_theme_and_configs(
@@ -2037,8 +2553,24 @@ def main(
         hugo_theme=hugo_theme,
         hugo_theme_dir=hugo_theme_dir,
         hugo_themes_dir=hugo_themes_dir,
+        seed_color=seed_color,
+        color_overrides=color_overrides,
+        card_order=effective_order,
+        page_size=page_size,
+        home_threads=home_threads,
     )
     print(f"\nGenerated {len(exported_spaces)} space(s) into {out} (Hugo & Jekyll ready)")
+
+
+def parse_color_pairs(pairs: list[str] | None) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for item in pairs or []:
+        if "=" not in item:
+            continue
+        k, v = item.split("=", 1)
+        if k.strip() and v.strip():
+            result[k.strip()] = v.strip()
+    return result
 
 
 if __name__ == "__main__":
@@ -2052,7 +2584,7 @@ if __name__ == "__main__":
         "--hugo-theme",
         dest="hugo_theme",
         default=None,
-        help="Hugo theme name to configure in hugo.toml (defaults to 'cartoria' or preserves existing theme)",
+        help="Hugo theme name in hugo.toml (defaults to 'cartoria' or preserves existing theme)",
     )
     parser.add_argument(
         "--theme-dir",
@@ -2067,6 +2599,41 @@ if __name__ == "__main__":
         default=None,
         help="Custom Hugo themesDir path to write into hugo.toml",
     )
+    parser.add_argument(
+        "--seed-color",
+        "--primary-color",
+        "--theme-color",
+        dest="seed_color",
+        default=None,
+        help=f"Material 3 seed color in hex (default: {DEFAULT_SEED_COLOR})",
+    )
+    parser.add_argument(
+        "--color",
+        dest="color_overrides",
+        action="append",
+        default=None,
+        help="Override specific CSS color token(s) as token=#hex (e.g. --color background=#ffffff --color dark-surface=#121212)",
+    )
+    parser.add_argument(
+        "--card-order",
+        dest="card_order",
+        default=None,
+        help="Comma-separated post card section order (default: body,bookmark,attachments,quotes)",
+    )
+    parser.add_argument(
+        "--page-size",
+        dest="page_size",
+        type=int,
+        default=None,
+        help=f"Number of posts per page for static pagination (default: {DEFAULT_PAGE_SIZE})",
+    )
+    parser.add_argument(
+        "--home-threads",
+        dest="home_threads",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Group replies under root posts as threads on the home screen (default: false, one-level feed)",
+    )
     args = parser.parse_args()
     main(
         args.vault,
@@ -2074,4 +2641,9 @@ if __name__ == "__main__":
         hugo_theme=args.hugo_theme,
         hugo_theme_dir=args.hugo_theme_dir,
         hugo_themes_dir=args.hugo_themes_dir,
+        seed_color=args.seed_color,
+        color_overrides=parse_color_pairs(args.color_overrides),
+        card_order=normalize_card_order(args.card_order) if args.card_order else None,
+        page_size=args.page_size,
+        home_threads=args.home_threads,
     )

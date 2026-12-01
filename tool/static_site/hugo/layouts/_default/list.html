@@ -1,24 +1,35 @@
 {{ define "main" }}
-  {{ partial "header.html" . }}
-  {{- $spaceSlug := .Params.space_slug | default .Section -}}
-  {{- $iconType := .Params.space_icon_type | default "letter" -}}
-  {{- $iconVal := .Params.space_icon_value | default (substr .Title 0 1 | upper) -}}
-  <section class="md-space-header">
-    {{ if $spaceSlug }}
-      <div class="md-avatar" data-seed="{{ $spaceSlug }}">
-        {{ partial "space_icon.html" (dict "type" $iconType "value" $iconVal) }}
-      </div>
+<div class="md-toolbar">
+  <div class="md-search-wrap js-only">
+    <input id="md-search" class="md-search" type="search" placeholder="Search {{ .Title }}…" aria-label="Search {{ .Title }}">
+  </div>
+  <nav class="md-chips" aria-label="Navigation">
+    <a class="md-chip" href="{{ "/" | relURL }}">All</a>
+    {{ range site.Sections }}
+      <a class="md-chip {{ if eq .RelPermalink $.RelPermalink }}is-active{{ end }}" href="{{ .RelPermalink }}">
+        <span class="md-mini-avatar" data-seed="{{ .Params.space_slug }}">
+          {{- partial "space_icon.html" (dict
+            "type" (.Params.space_icon_type | default "letter")
+            "value" (.Params.space_icon_value | default (substr .Title 0 1 | upper))
+          ) -}}
+        </span>
+        {{ .Title }}
+      </a>
     {{ end }}
-    <div class="md-space-header-text">
-      <h1>{{ .Title }}</h1>
-      {{ with .Params.description }}<p>{{ . }}</p>{{ end }}
-    </div>
-  </section>
-  <main class="md-stream">
-    {{ range .Pages.ByDate.Reverse }}
-      {{ partial "card.html" (dict "page" . "show_parent" true) }}
-    {{ else }}
-      <p class="md-empty">No entries in {{ .Title }}.</p>
-    {{ end }}
-  </main>
+  </nav>
+</div>
+
+{{- $showSpace := not .Params.space_slug -}}
+{{ $paginator := .Paginate (.RegularPages.ByDate.Reverse) }}
+<div id="md-feed"
+     class="md-feed"
+     data-page-size="{{ site.Params.page_size | default 30 }}"
+     {{ with .Params.space_slug }}data-space="{{ . }}"{{ end }}
+     {{ if eq .Data.Plural "kinds" }}data-kind="{{ .Title | lower }}"{{ end }}
+     {{ if eq .Data.Plural "tags" }}data-tag="{{ .Title }}"{{ end }}>
+  {{ range $paginator.Pages }}
+    {{ partial "card.html" (dict "page" . "showSpace" $showSpace) }}
+  {{ end }}
+</div>
+{{ partial "pagination.html" . }}
 {{ end }}

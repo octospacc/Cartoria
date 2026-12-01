@@ -1,0 +1,7 @@
+{% if paginator and paginator.total_pages > 1 %}
+<nav id="md-pagination" class="md-pagination" aria-label="Pagination">
+  <a class="md-page-btn" {% if paginator.previous_page %}href="{{ paginator.previous_page_path | relative_url }}"{% else %}aria-disabled="true"{% endif %}>← Newer</a>
+  <span class="md-page-status">Page {{ paginator.page }} of {{ paginator.total_pages }} ({{ paginator.total_posts }} entries)</span>
+  <a class="md-page-btn" {% if paginator.next_page %}href="{{ paginator.next_page_path | relative_url }}"{% else %}aria-disabled="true"{% endif %}>Older →</a>
+</nav>
+{% endif %}

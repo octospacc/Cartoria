@@ -1,20 +1,21 @@
 title: __SITE_TITLE__
+baseurl: ""
+url: "http://localhost"
+permalink: /:categories/:slug/
+paginate: __PAGE_SIZE__
+paginate_path: "/page/:num/"
+
 brand_icon_type: __BRAND_ICON_TYPE__
 brand_icon_value: __BRAND_ICON_VALUE__
-baseurl: ""
-url: ""
-permalink: /:categories/:slug/
-markdown: kramdown
+seed_color: __SEED_COLOR__
+theme_color_light: __THEME_COLOR_LIGHT__
+theme_color_dark: __THEME_COLOR_DARK__
+card_order: __CARD_ORDER__
+page_size: __PAGE_SIZE__
+home_threads: __HOME_THREADS__
+__COLOR_OVERRIDES__
 exclude:
   - hugo.toml
   - _index.md
-  - layouts/
-  - public/
-  - resources/
-  - .hugo_build.lock
-defaults:
-  - scope:
-      path: ""
-      type: "posts"
-    values:
-      layout: "post"
+  - themes
+  - layouts

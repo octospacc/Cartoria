@@ -1,10 +1,10 @@
 {{- $type := .type | default "letter" -}}
-{{- $value := .value | default "C" -}}
-{{- if eq $type "image" -}}
-  <img class="md-avatar-img" src="{{ $value }}" alt="" loading="lazy">
-{{- else if eq $type "emoji" -}}
+{{- $value := .value | default "S" -}}
+{{- if and (eq $type "image") $value -}}
+  <img class="md-avatar-img" src="{{ $value | relURL }}" alt="" loading="lazy" decoding="async">
+{{- else if and (eq $type "emoji") $value -}}
   <span class="md-avatar-emoji" aria-hidden="true">{{ $value }}</span>
-{{- else if eq $type "svg" -}}
+{{- else if and (eq $type "svg") $value -}}
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="{{ $value }}"/></svg>
 {{- else -}}
   {{ $value }}

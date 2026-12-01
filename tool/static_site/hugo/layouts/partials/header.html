@@ -1,47 +1,25 @@
 <header class="md-appbar">
-  <div class="md-appbar-row">
-    <a class="md-brand" href="/">
-      <span class="md-brand-icon">
-        {{ partial "space_icon.html" (dict "type" site.Params.brand_icon_type "value" site.Params.brand_icon_value) }}
+  <div class="md-appbar-inner">
+    <a class="md-brand" href="{{ "/" | relURL }}">
+      <span class="md-brand-badge">
+        {{ partial "space_icon.html" (dict "type" (site.Params.brand_icon_type | default "letter") "value" (site.Params.brand_icon_value | default "C")) }}
       </span>
       <span>{{ site.Title }}</span>
     </a>
-    <label class="md-searchbar" aria-label="Search entries">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-      <input id="feed-search" type="search" placeholder="Search notes, bookmarks, #tags…">
-    </label>
-    <button id="theme-toggle" class="md-icon-btn" type="button" aria-label="Toggle theme"></button>
-  </div>
-  <nav class="md-tabs" aria-label="Spaces">
-    <a class="md-tab {{ if .IsHome }}active{{ end }}" href="/">
-      <span>All</span>
-      <span class="md-tab-count">{{ len site.RegularPages }}</span>
-    </a>
-    {{ range site.Sections }}
-      {{- $tabType := .Params.space_icon_type | default "letter" -}}
-      {{- $tabVal := .Params.space_icon_value | default (substr .Title 0 1 | upper) -}}
-      <a class="md-tab {{ if eq $.Section .Section }}active{{ end }}" href="{{ .RelPermalink }}">
-        {{ if ne $tabType "letter" }}
-          <span class="md-tab-icon">{{ partial "space_icon.html" (dict "type" $tabType "value" $tabVal) }}</span>
-        {{ end }}
-        <span>{{ .Title }}</span>
-        <span class="md-tab-count">{{ len .RegularPages }}</span>
-      </a>
-    {{ end }}
-  </nav>
-</header>
-<div class="md-chip-bar">
-  <div class="md-chip-group">
-    <button class="md-filter-chip active" type="button" data-filter-kind="all">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-      <span>All</span>
-    </button>
-    {{ range $kind, $tax := site.Taxonomies.kinds }}
-      <button class="md-filter-chip" type="button" data-filter-kind="{{ $kind }}">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-        <span>{{ $kind }}</span>
+
+    <div class="md-theme-switch js-only" role="group" aria-label="Color theme">
+      <button type="button" class="md-theme-btn" data-theme-option="system" aria-pressed="true" title="Use system color scheme">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/></svg>
+        <span>System</span>
       </button>
-    {{ end }}
+      <button type="button" class="md-theme-btn" data-theme-option="light" aria-pressed="false" title="Light theme">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1z"/></svg>
+        <span>Light</span>
+      </button>
+      <button type="button" class="md-theme-btn" data-theme-option="dark" aria-pressed="false" title="Dark theme">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9c0-.46-.04-.92-.1-1.36a5.389 5.389 0 0 1-4.4 2.26 5.403 5.403 0 0 1-3.14-9.8c-.44-.06-.9-.1-1.36-.1z"/></svg>
+        <span>Dark</span>
+      </button>
+    </div>
   </div>
-  <span id="feed-count" class="md-feed-counter">{{ len site.RegularPages }} entries</span>
-</div>
+</header>

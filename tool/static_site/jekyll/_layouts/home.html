@@ -1,11 +1,42 @@
 ---
 layout: default
 ---
-{% include header.html %}
-<main class="md-stream">
-  {% for post in site.posts %}
-    {% include card.html post=post show_parent=true %}
-  {% else %}
-    <p class="md-empty">No entries found in this vault.</p>
+<div class="md-toolbar">
+  <div class="md-search-wrap js-only">
+    <input id="md-search" class="md-search" type="search" placeholder="Search all entries…" aria-label="Search entries">
+  </div>
+  <nav class="md-chips" aria-label="Spaces">
+    <a class="md-chip is-active" href="{{ '/' | relative_url }}">All ({{ site.posts.size }})</a>
+    {% for p in site.pages %}
+      {% if p.space_slug %}
+        <a class="md-chip" href="{{ p.url | relative_url }}">
+          <span class="md-mini-avatar" data-seed="{{ p.space_slug }}">
+            {% include space_icon.html type=p.space_icon_type value=p.space_icon_value %}
+          </span>
+          {{ p.title }}
+        </a>
+      {% endif %}
+    {% endfor %}
+  </nav>
+</div>
+
+{% if site.home_threads %}
+  {% assign feed_posts = site.posts | where_exp: "p", "p.has_in_vault_parent != true" %}
+{% else %}
+  {% assign feed_posts = paginator.posts | default: site.posts %}
+{% endif %}
+
+<div id="md-feed" class="md-feed" data-page-size="{{ site.page_size | default: 30 }}">
+  {% for post in feed_posts %}
+    {% if site.home_threads %}
+      <div class="md-thread-group">
+        {% include card.html post=post show_space=true show_thread_replies=true %}
+      </div>
+    {% else %}
+      {% include card.html post=post show_space=true %}
+    {% endif %}
   {% endfor %}
-</main>
+</div>
+{% unless site.home_threads %}
+  {% include pagination.html %}
+{% endunless %}

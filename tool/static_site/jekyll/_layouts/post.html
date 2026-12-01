@@ -1,121 +1,107 @@
 ---
 layout: default
 ---
-{% assign space_slug = page.space_slug | default: "" %}
-{% assign space_name = page.spaces | first | default: space_slug %}
-{% assign ancestors = page.thread_ancestors %}
-{% assign replies = page.thread_replies %}
-{% assign quotes = page.quoting_posts %}
-<nav class="md-single-bar">
-  <a class="md-icon-btn" href="{% if space_slug != '' %}/{{ space_slug }}/{% else %}/{% endif %}" aria-label="Back">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
-  </a>
-  <span class="md-single-title">{% if ancestors.size > 0 or replies.size > 0 %}Thread · {% endif %}{% if space_name != '' %}{{ space_name }}{% else %}Entry{% endif %}</span>
-  <span style="margin-left:auto"></span>
-  <button id="theme-toggle" class="md-icon-btn" type="button" aria-label="Toggle theme"></button>
-</nav>
+{% assign has_ancestors = false %}
+{% if page.thread_ancestors and page.thread_ancestors.size > 0 %}
+  {% assign has_ancestors = true %}
+{% endif %}
 
-<main class="md-stream" id="thread">
-  <div class="md-thread-stack">
-    {% if ancestors %}
-      {% for anc in ancestors %}
-        {% assign a_space = anc.space_name | default: "Space" %}
-        {% assign a_slug = anc.space_slug | default: "space" %}
-        {% assign a_type = anc.space_icon_type | default: "letter" %}
-        {% assign a_val = anc.space_icon_value | default: a_space | slice: 0, 1 | upcase %}
-        <article class="md-thread-node">
-          <div class="md-avatar-col">
-            <div class="md-avatar" data-seed="{{ a_slug }}">
-              {% include space_icon.html type=a_type value=a_val %}
-            </div>
-            <div class="md-thread-line"></div>
+<div class="md-thread-nav">
+  {% if page.space_slug and page.spaces[0] %}
+    <a class="md-back-link" href="{{ '/' | append: page.space_slug | append: '/' | relative_url }}">← Back to {{ page.spaces[0] }}</a>
+  {% else %}
+    <a class="md-back-link" href="{{ '/' | relative_url }}">← Back to All Entries</a>
+  {% endif %}
+</div>
+
+<div class="md-thread-view">
+  {% for anc in page.thread_ancestors %}
+    <article class="md-card md-thread-ancestor">
+      <div class="md-card-header">
+        <div class="md-card-author">
+          <span class="md-avatar">
+            {% include space_icon.html type=anc.space_icon_type value=anc.space_icon_value %}
+          </span>
+          <div class="md-meta-stack">
+            {% if anc.space_name != "" and anc.space_slug != "" %}
+              <a class="md-space-link" href="{{ '/' | append: anc.space_slug | append: '/' | relative_url }}">{{ anc.space_name }}</a>
+            {% endif %}
+            <span class="md-submeta">
+              {% if anc.author != "" %}@{{ anc.author }} · {% endif %}
+              {% if anc.url != "" %}<a href="{{ anc.url | relative_url }}">{{ anc.date_display }}</a>{% else %}{{ anc.date_display }}{% endif %}
+            </span>
           </div>
-          <div class="md-card-content">
-            <div class="md-card-header">
-              <a class="md-space-link" href="/{{ a_slug }}/">{{ a_space }}</a>
-              {% if anc.author != "" %}<span class="md-author">@{{ anc.author }}</span>{% endif %}
-              {% if anc.date_display != "" %}
-                <span class="md-sep">·</span>
-                <a class="md-timestamp" href="{{ anc.url }}">{{ anc.date_display }}</a>
+        </div>
+      </div>
+      {% if anc.has_explicit_title and anc.title != "" %}
+        <h2 class="md-card-title">
+          {% if anc.url != "" %}<a href="{{ anc.url | relative_url }}">{{ anc.title }}</a>{% else %}{{ anc.title }}{% endif %}
+        </h2>
+      {% endif %}
+      <div class="md-card-body">{{ anc.body_html }}</div>
+    </article>
+  {% endfor %}
+
+  {% include card.html post=page show_space=true is_current=true has_ancestors=has_ancestors %}
+
+  {% if page.thread_replies and page.thread_replies.size > 0 %}
+    <div class="md-thread-replies">
+      {% for r in page.thread_replies %}
+        <article class="md-card md-reply-card" style="--depth: {{ r.depth | default: 0 }};">
+          <div class="md-card-header">
+            <div class="md-card-author">
+              <span class="md-avatar">
+                {% include space_icon.html type=r.space_icon_type value=r.space_icon_value %}
+              </span>
+              <div class="md-meta-stack">
+                {% if r.space_name != "" and r.space_slug != "" %}
+                  <a class="md-space-link" href="{{ '/' | append: r.space_slug | append: '/' | relative_url }}">{{ r.space_name }}</a>
+                {% endif %}
+                <span class="md-submeta">
+                  {% if r.author != "" %}@{{ r.author }} · {% endif %}
+                  <a href="{{ r.url | relative_url }}">{{ r.date_display }}</a>
+                </span>
+              </div>
+            </div>
+            {% if r.kind != "" %}<span class="md-kind-badge">{{ r.kind }}</span>{% endif %}
+          </div>
+          {% if r.has_explicit_title and r.title != "" %}
+            <h3 class="md-card-title"><a href="{{ r.url | relative_url }}">{{ r.title }}</a></h3>
+          {% endif %}
+          <div class="md-card-body">{{ r.body_html }}</div>
+        </article>
+      {% endfor %}
+    </div>
+  {% endif %}
+</div>
+
+{% if page.quoting_posts and page.quoting_posts.size > 0 %}
+  <div class="md-section-heading">Quoted By ({{ page.quoting_posts.size }})</div>
+  <div class="md-feed">
+    {% for q in page.quoting_posts %}
+      <article class="md-card">
+        <div class="md-card-header">
+          <div class="md-card-author">
+            <span class="md-avatar">
+              {% include space_icon.html type=q.space_icon_type value=q.space_icon_value %}
+            </span>
+            <div class="md-meta-stack">
+              {% if q.space_name != "" and q.space_slug != "" %}
+                <a class="md-space-link" href="{{ '/' | append: q.space_slug | append: '/' | relative_url }}">{{ q.space_name }}</a>
               {% endif %}
+              <span class="md-submeta">
+                {% if q.author != "" %}@{{ q.author }} · {% endif %}
+                <a href="{{ q.url | relative_url }}">{{ q.date_display }}</a>
+              </span>
             </div>
-            {% if anc.has_explicit_title %}
-              <h3 class="md-note-title"><a href="{{ anc.url }}">{{ anc.title }}</a></h3>
-            {% endif %}
-            <div class="md-body">{{ anc.body_html }}</div>
           </div>
-        </article>
-      {% endfor %}
-    {% endif %}
-
-    {% if ancestors and ancestors.size > 0 %}
-      {% include card.html post=page focused=true show_parent=false %}
-    {% else %}
-      {% include card.html post=page focused=true show_parent=true %}
-    {% endif %}
+          {% if q.kind != "" %}<span class="md-kind-badge">{{ q.kind }}</span>{% endif %}
+        </div>
+        {% if q.has_explicit_title and q.title != "" %}
+          <h3 class="md-card-title"><a href="{{ q.url | relative_url }}">{{ q.title }}</a></h3>
+        {% endif %}
+        <div class="md-card-body">{{ q.body_html }}</div>
+      </article>
+    {% endfor %}
   </div>
-
-  {% if replies and replies.size > 0 %}
-    <section class="md-replies-section">
-      <div class="md-replies-heading">Replies ({{ replies.size }})</div>
-      {% for rep in replies %}
-        {% assign r_space = rep.space_name | default: "Space" %}
-        {% assign r_slug = rep.space_slug | default: "space" %}
-        {% assign r_type = rep.space_icon_type | default: "letter" %}
-        {% assign r_val = rep.space_icon_value | default: r_space | slice: 0, 1 | upcase %}
-        <article class="md-reply-card" style="--reply-depth: {{ rep.depth | default: 0 }}">
-          <div class="md-avatar-col">
-            <div class="md-avatar md-avatar--sm" data-seed="{{ r_slug }}">
-              {% include space_icon.html type=r_type value=r_val %}
-            </div>
-          </div>
-          <div class="md-card-content">
-            <div class="md-card-header">
-              <a class="md-space-link" href="/{{ r_slug }}/">{{ r_space }}</a>
-              {% if rep.author != "" %}<span class="md-author">@{{ rep.author }}</span>{% endif %}
-              <span class="md-sep">·</span>
-              <a class="md-timestamp" href="{{ rep.url }}">{{ rep.date_display }}</a>
-              <span class="md-kind-badge">{{ rep.kind | default: "note" }}</span>
-            </div>
-            {% if rep.has_explicit_title %}
-              <h3 class="md-note-title"><a href="{{ rep.url }}">{{ rep.title }}</a></h3>
-            {% endif %}
-            <div class="md-body">{{ rep.body_html }}</div>
-          </div>
-        </article>
-      {% endfor %}
-    </section>
-  {% endif %}
-
-  {% if quotes and quotes.size > 0 %}
-    <section class="md-quotes-section" id="quotes">
-      <div class="md-replies-heading">Quoted by ({{ quotes.size }})</div>
-      {% for q in quotes %}
-        {% assign q_space = q.space_name | default: "Space" %}
-        {% assign q_slug = q.space_slug | default: "space" %}
-        {% assign q_type = q.space_icon_type | default: "letter" %}
-        {% assign q_val = q.space_icon_value | default: q_space | slice: 0, 1 | upcase %}
-        <article class="md-reply-card">
-          <div class="md-avatar-col">
-            <div class="md-avatar md-avatar--sm" data-seed="{{ q_slug }}">
-              {% include space_icon.html type=q_type value=q_val %}
-            </div>
-          </div>
-          <div class="md-card-content">
-            <div class="md-card-header">
-              <a class="md-space-link" href="/{{ q_slug }}/">{{ q_space }}</a>
-              {% if q.author != "" %}<span class="md-author">@{{ q.author }}</span>{% endif %}
-              <span class="md-sep">·</span>
-              <a class="md-timestamp" href="{{ q.url }}">{{ q.date_display }}</a>
-              <span class="md-kind-badge">{{ q.kind | default: "quote" }}</span>
-            </div>
-            {% if q.has_explicit_title %}
-              <h3 class="md-note-title"><a href="{{ q.url }}">{{ q.title }}</a></h3>
-            {% endif %}
-            <div class="md-body">{{ q.body_html }}</div>
-          </div>
-        </article>
-      {% endfor %}
-    </section>
-  {% endif %}
-</main>
+{% endif %}

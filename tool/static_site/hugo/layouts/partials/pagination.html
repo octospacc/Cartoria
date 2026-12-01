@@ -1,0 +1,8 @@
+{{- $p := .Paginator -}}
+{{- if gt $p.TotalPages 1 -}}
+<nav id="md-pagination" class="md-pagination" aria-label="Pagination">
+  <a class="md-page-btn" {{ if $p.HasPrev }}href="{{ $p.Prev.URL }}"{{ else }}aria-disabled="true"{{ end }}>← Newer</a>
+  <span class="md-page-status">Page {{ $p.PageNumber }} of {{ $p.TotalPages }} ({{ $p.TotalNumberOfElements }} entries)</span>
+  <a class="md-page-btn" {{ if $p.HasNext }}href="{{ $p.Next.URL }}"{{ else }}aria-disabled="true"{{ end }}>Older →</a>
+</nav>
+{{- end -}}

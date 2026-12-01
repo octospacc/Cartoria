@@ -1,15 +1,28 @@
-<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="en"
+      data-baseurl="{{ site.baseurl }}"
+      data-search-index="{{ '/search-index.json' | relative_url }}"
+      data-theme-color-light="{{ site.theme_color_light | default '#a0432b' }}"
+      data-theme-color-dark="{{ site.theme_color_dark | default '#1a110f' }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% if page.title %}{{ page.title }} · {{ site.title }}{% else %}{{ site.title }}{% endif %}</title>
-  <link rel="stylesheet" href="/assets/cartoria.css">
+  <title>{% if page.title and page.title != site.title %}{{ page.title }} · {{ site.title }}{% else %}{{ site.title }}{% endif %}</title>
+  <meta name="theme-color" content="{{ site.theme_color_light | default '#a0432b' }}">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="{{ site.theme_color_dark | default '#1a110f' }}">
+  <script>
+    (function(){try{var t=localStorage.getItem('cartoria-theme');if(t==='light'||t==='dark'){document.documentElement.setAttribute('data-theme',t);}else{document.documentElement.removeAttribute('data-theme');}}catch(e){}})();
+  </script>
+  <noscript><style>.js-only{display:none!important}</style></noscript>
+  <link rel="stylesheet" href="{{ '/assets/style.css' | relative_url }}">
+  <link rel="stylesheet" href="{{ '/assets/theme-tokens.css' | relative_url }}">
+  <link rel="stylesheet" href="{{ '/assets/custom.css' | relative_url }}">
 </head>
 <body>
-  <div class="md-scaffold">
+  {% include header.html %}
+  <main class="md-main">
     {{ content }}
-  </div>
-  <script src="/assets/cartoria.js"></script>
+  </main>
+  <script src="{{ '/assets/app.js' | relative_url }}" defer></script>
 </body>
 </html>

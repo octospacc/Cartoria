@@ -14,10 +14,19 @@ ignoreFiles = [
   "^vendor/",
 ]
 
+[pagination]
+  pagerSize = __PAGE_SIZE__
+
 [params]
   brand_icon_type = __BRAND_ICON_TYPE__
   brand_icon_value = __BRAND_ICON_VALUE__
-
+  seed_color = __SEED_COLOR__
+  theme_color_light = __THEME_COLOR_LIGHT__
+  theme_color_dark = __THEME_COLOR_DARK__
+  card_order = __CARD_ORDER__
+  page_size = __PAGE_SIZE__
+  home_threads = __HOME_THREADS__
+__COLOR_OVERRIDES__
 [security]
   allowContent = [".*"]
 
@@ -36,3 +45,7 @@ __SPACE_MOUNTS__
 [[module.mounts]]
   source = "drive"
   target = "static/drive"
+
+[[module.mounts]]
+  source = "search-index.json"
+  target = "static/search-index.json"

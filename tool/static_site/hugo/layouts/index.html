@@ -1,10 +1,40 @@
 {{ define "main" }}
-  {{ partial "header.html" . }}
-  <main class="md-stream">
-    {{ range site.RegularPages.ByDate.Reverse }}
-      {{ partial "card.html" (dict "page" . "show_parent" true) }}
-    {{ else }}
-      <p class="md-empty">No entries found in this vault.</p>
+{{- $homeThreads := site.Params.home_threads | default false -}}
+{{- $pages := site.RegularPages.ByDate.Reverse -}}
+{{- if $homeThreads -}}
+  {{- $pages = where $pages "Params.has_in_vault_parent" "ne" true -}}
+{{- end -}}
+
+<div class="md-toolbar">
+  <div class="md-search-wrap js-only">
+    <input id="md-search" class="md-search" type="search" placeholder="Search all entries…" aria-label="Search entries">
+  </div>
+  <nav class="md-chips" aria-label="Spaces">
+    <a class="md-chip is-active" href="{{ "/" | relURL }}">All ({{ len site.RegularPages }})</a>
+    {{ range site.Sections }}
+      <a class="md-chip" href="{{ .RelPermalink }}">
+        <span class="md-mini-avatar" data-seed="{{ .Params.space_slug }}">
+          {{- partial "space_icon.html" (dict
+            "type" (.Params.space_icon_type | default "letter")
+            "value" (.Params.space_icon_value | default (substr .Title 0 1 | upper))
+          ) -}}
+        </span>
+        {{ .Title }} ({{ len .RegularPages }})</a>
     {{ end }}
-  </main>
+  </nav>
+</div>
+
+{{ $paginator := .Paginate $pages }}
+<div id="md-feed" class="md-feed" data-page-size="{{ site.Params.page_size | default 30 }}">
+  {{ range $paginator.Pages }}
+    {{- if $homeThreads -}}
+      <div class="md-thread-group">
+        {{ partial "card.html" (dict "page" . "showSpace" true "showThreadReplies" true) }}
+      </div>
+    {{- else -}}
+      {{ partial "card.html" (dict "page" . "showSpace" true) }}
+    {{- end -}}
+  {{ end }}
+</div>
+{{ partial "pagination.html" . }}
 {{ end }}
