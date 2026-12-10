@@ -3523,6 +3523,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} offloaded'**
   String activityOffloadedN(Object count);
+
+  /// No description provided for @searchFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Filters'**
+  String get searchFilters;
+
+  /// No description provided for @searchFilterKind.
+  ///
+  /// In en, this message translates to:
+  /// **'Post type'**
+  String get searchFilterKind;
+
+  /// No description provided for @searchFilterKindSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Post type: {kind}'**
+  String searchFilterKindSet(Object kind);
+
+  /// No description provided for @searchFilterKindAny.
+  ///
+  /// In en, this message translates to:
+  /// **'Any'**
+  String get searchFilterKindAny;
+
+  /// No description provided for @searchFilterTags.
+  ///
+  /// In en, this message translates to:
+  /// **'Tags'**
+  String get searchFilterTags;
+
+  /// No description provided for @searchFilterTagsSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Tags: {count}'**
+  String searchFilterTagsSet(Object count);
+
+  /// No description provided for @searchFilterClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get searchFilterClear;
+
+  /// No description provided for @searchFilterNoTags.
+  ///
+  /// In en, this message translates to:
+  /// **'No tags in this space yet'**
+  String get searchFilterNoTags;
+
+  /// No description provided for @searchFilterActive.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} active filters'**
+  String searchFilterActive(Object count);
+
+  /// No description provided for @searchFilterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get searchFilterAll;
+
+  /// No description provided for @searchFilterDateAny.
+  ///
+  /// In en, this message translates to:
+  /// **'Any date'**
+  String get searchFilterDateAny;
+
+  /// No description provided for @globalSearchTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Search all spaces'**
+  String get globalSearchTooltip;
+
+  /// No description provided for @globalSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search across all spaces…'**
+  String get globalSearchHint;
+
+  /// No description provided for @globalSearchPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Type to search notes, bookmarks, titles, URLs, and tags across every space.'**
+  String get globalSearchPrompt;
+
+  /// No description provided for @composerDetachFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Detach file'**
+  String get composerDetachFile;
 }
 
 class _AppLocalizationsDelegate

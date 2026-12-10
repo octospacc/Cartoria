@@ -21,32 +21,31 @@ double contrastRatio(Color a, Color b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/// Returns [fg] if it already meets [minRatio] against [bg]; otherwise
-/// nudges its lightness (toward white or black, whichever direction
-/// gains contrast) until it does. The stored colour is never modified —
-/// only the rendered colour.
 Color ensureReadable(
   Color fg,
   Color bg, {
   double minRatio = 4.5,
 }) {
   if (contrastRatio(fg, bg) >= minRatio) return fg;
-  final towardWhite = relativeLuminance(bg) < 0.5;
+  final hsv = HSLColor.fromColor(fg);
+  // Dark background → lighten the foreground. Light background → darken.
+  final dir = relativeLuminance(bg) < 0.5 ? 1.0 : -1.0;
+
+  // Binary-search the smallest lightness delta that reaches minRatio.
+  // The old implementation drove lightness to the wrong extreme,
+  // producing black/white for every corrected colour.
   var lo = 0.0;
   var hi = 1.0;
-  // Binary-search the HSL lightness that just satisfies minRatio.
-  for (var i = 0; i < 18; i++) {
+  for (var i = 0; i < 20; i++) {
     final mid = (lo + hi) / 2;
-    final candidate = HSLColor.fromColor(fg)
-        .withLightness(towardWhite ? 1 - mid * 0.5 : mid * 0.5)
-        .toColor();
+    final newL = (hsv.lightness + dir * mid).clamp(0.0, 1.0);
+    final candidate = hsv.withLightness(newL).toColor();
     if (contrastRatio(candidate, bg) >= minRatio) {
       hi = mid;
     } else {
       lo = mid;
     }
   }
-  return HSLColor.fromColor(fg)
-      .withLightness(towardWhite ? 1 - hi * 0.5 : hi * 0.5)
-      .toColor();
+  final newL = (hsv.lightness + dir * hi).clamp(0.0, 1.0);
+  return hsv.withLightness(newL).toColor();
 }

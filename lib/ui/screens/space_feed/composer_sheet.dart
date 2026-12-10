@@ -906,20 +906,66 @@ class _ComposerSheetState extends State<ComposerSheet> {
               ),
               const SizedBox(height: 12),
               if (_fileIds.isNotEmpty)
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: _fileIds.map((id) {
-                    final f = widget.store.fileById(widget.space.id, id);
-                    return InputChip(
-                      label:
-                          Text(f?.name ?? id, overflow: TextOverflow.ellipsis),
-                      onDeleted: () =>
-                          _updateSheetState(() => _fileIds.remove(id)),
-                      onPressed:
-                          f == null ? null : () => _openFileViewer(context, f),
-                    );
-                  }).toList(),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 220),
+                  child: ReorderableListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    buildDefaultDragHandles: false,
+                    itemCount: _fileIds.length,
+                    onReorder: (oldIndex, newIndex) {
+                      if (newIndex > oldIndex) newIndex -= 1;
+                      _updateSheetState(() {
+                        final moved = _fileIds.removeAt(oldIndex);
+                        final target =
+                            newIndex.clamp(0, _fileIds.length);
+                        _fileIds.insert(target, moved);
+                      });
+                    },
+                    itemBuilder: (context, i) {
+                      final id = _fileIds[i];
+                      final f = widget.store.fileById(widget.space.id, id);
+                      return Padding(
+                        key: ValueKey(id),
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Material(
+                          color:
+                              theme.colorScheme.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(8),
+                          child: ListTile(
+                            dense: true,
+                            contentPadding:
+                                const EdgeInsets.symmetric(horizontal: 8),
+                            leading: ReorderableDragStartListener(
+                              index: i,
+                              child:
+                                  const Icon(Icons.drag_handle, size: 18),
+                            ),
+                            title: Text(
+                              f?.name ?? id,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: f == null
+                                ? null
+                                : Text(
+                                    '${(f.sizeBytes / 1024).toStringAsFixed(1)} KB',
+                                    style: theme.textTheme.labelSmall,
+                                  ),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.close, size: 18),
+                              tooltip: l.composerDetachFile,
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => _updateSheetState(
+                                  () => _fileIds.removeAt(i)),
+                            ),
+                            onTap: f == null
+                                ? null
+                                : () => _openFileViewer(context, f),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ),
               const SizedBox(height: 8),
               Align(

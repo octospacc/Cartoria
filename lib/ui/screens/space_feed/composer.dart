@@ -102,7 +102,6 @@ class InlineComposer extends StatelessWidget {
   final ValueChanged<PostKind> onKindChanged;
   final TextEditingController bodyCtrl;
   final quill.QuillController? quillCtrl;
-  final FocusNode? quillFocusNode;
   final bool rich;
   final TextEditingController urlCtrl;
   final List<String> pendingFileIds;
@@ -111,6 +110,12 @@ class InlineComposer extends StatelessWidget {
   final VoidCallback onAttach;
   final VoidCallback? onSend;
   final ValueChanged<String> onRemoveFile;
+
+  /// Called when the user drags a file tile to a new position. The
+  /// parent is responsible for persisting the new order into the
+  /// pending-files list and the draft.
+  final void Function(int oldIndex, int newIndex) onReorderFiles;
+
   final DateTime? postDateTime;
   final ValueChanged<DateTime?> onPostDateTimeChanged;
   final bool skipHooks;
@@ -124,7 +129,6 @@ class InlineComposer extends StatelessWidget {
     required this.onKindChanged,
     required this.bodyCtrl,
     this.quillCtrl,
-    this.quillFocusNode,
     this.rich = false,
     required this.urlCtrl,
     required this.pendingFileIds,
@@ -133,6 +137,7 @@ class InlineComposer extends StatelessWidget {
     required this.onAttach,
     required this.onSend,
     required this.onRemoveFile,
+    required this.onReorderFiles,
     this.postDateTime,
     required this.onPostDateTimeChanged,
     this.skipHooks = false,
@@ -144,6 +149,7 @@ class InlineComposer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final theme = Theme.of(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -153,21 +159,21 @@ class InlineComposer extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 6),
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.errorContainer,
+              color: theme.colorScheme.errorContainer,
               borderRadius: BorderRadius.circular(6),
             ),
             child: Row(
               children: [
                 Icon(Icons.warning_amber_rounded,
                     size: 16,
-                    color: Theme.of(context).colorScheme.onErrorContainer),
+                    color: theme.colorScheme.onErrorContainer),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     l.composerRichFormattingLossWarning,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onErrorContainer,
-                        ),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onErrorContainer,
+                    ),
                   ),
                 ),
               ],
@@ -177,18 +183,56 @@ class InlineComposer extends StatelessWidget {
         if (pendingFileIds.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              children: pendingFileIds.map((id) {
-                final f = store.fileById(space.id, id);
-                return InputChip(
-                  label: Text(f?.name ?? id, overflow: TextOverflow.ellipsis),
-                  onDeleted: () => onRemoveFile(id),
-                  onPressed:
-                      f == null ? null : () => _openFileViewer(context, f),
-                );
-              }).toList(),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 160),
+              child: ReorderableListView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                itemCount: pendingFileIds.length,
+                onReorder: onReorderFiles,
+                itemBuilder: (context, i) {
+                  final id = pendingFileIds[i];
+                  final f = store.fileById(space.id, id);
+                  return Padding(
+                    key: ValueKey(id),
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Material(
+                      color: theme.colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(8),
+                      child: ListTile(
+                        dense: true,
+                        contentPadding:
+                            const EdgeInsets.symmetric(horizontal: 8),
+                        leading: ReorderableDragStartListener(
+                          index: i,
+                          child: const Icon(Icons.drag_handle, size: 18),
+                        ),
+                        title: Text(
+                          f?.name ?? id,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                        subtitle: f == null
+                            ? null
+                            : Text(
+                                '${(f.sizeBytes / 1024).toStringAsFixed(1)} KB',
+                                style: theme.textTheme.labelSmall,
+                              ),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.close, size: 16),
+                          tooltip: l.postDelete,
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => onRemoveFile(id),
+                        ),
+                        onTap: f == null
+                            ? null
+                            : () => _openFileViewer(context, f),
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         if (kind == PostKind.bookmark)
@@ -210,13 +254,12 @@ class InlineComposer extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
             decoration: BoxDecoration(
               border: Border.all(
-                color: Theme.of(context).colorScheme.outlineVariant,
+                color: theme.colorScheme.outlineVariant,
               ),
               borderRadius: BorderRadius.circular(8),
             ),
             child: RichTextEditor(
               controller: quillCtrl!,
-              focusNode: quillFocusNode,
               hintText: kind == PostKind.note
                   ? l.composerBodyHintNote
                   : l.composerBodyHintBookmark,
@@ -274,11 +317,10 @@ class InlineComposer extends StatelessWidget {
             final hooksButton = IconButton(
               icon: Icon(skipHooks ? Icons.flash_off : Icons.flash_on,
                   size: 20),
-              tooltip:
-                  skipHooks ? l.composerHooksSkip : l.composerHooksRun,
+              tooltip: skipHooks ? l.composerHooksSkip : l.composerHooksRun,
               color: skipHooks
-                  ? Theme.of(context).colorScheme.onSurfaceVariant
-                  : Theme.of(context).colorScheme.primary,
+                  ? theme.colorScheme.onSurfaceVariant
+                  : theme.colorScheme.primary,
               visualDensity: VisualDensity.compact,
               onPressed: () => onSkipHooksChanged(!skipHooks),
             );

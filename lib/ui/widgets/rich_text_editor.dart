@@ -174,11 +174,10 @@ class _RichTextEditorState extends State<RichTextEditor> {
                 controller: ctrl,
                 attribute: quill.Attribute.unchecked,
               ),
-              _FormatButton(
+              _LangButton(
                 icon: Icons.data_object,
                 tooltip: l.richEditorCodeBlock,
                 controller: ctrl,
-                attribute: quill.Attribute.codeBlock,
               ),
             ]),
             const VerticalDivider(width: 1, indent: 6, endIndent: 6),
@@ -318,6 +317,149 @@ class _ColorButton extends StatelessWidget {
               : quill.ColorAttribute(hex),
         );
       },
+    );
+  }
+}
+
+class _LangButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final quill.QuillController controller;
+
+  const _LangButton({
+    required this.icon,
+    required this.tooltip,
+    required this.controller,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final attrs = controller.getSelectionStyle().attributes;
+        final codeAttr = attrs['code-block'];
+        final active = codeAttr != null;
+        // `code-block` value is `true` (plaintext, no language) or a
+        // string (language). The previous `.value as String?` cast
+        // crashed on the boolean form.
+        String? current;
+        if (codeAttr != null) {
+          final v = codeAttr.value;
+          if (v is String && v.isNotEmpty) current = v;
+        }
+        return IconButton(
+          icon: Icon(icon, size: 18),
+          tooltip: current == null
+              ? tooltip
+              : '$tooltip ($current)',
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+          color: active ? Theme.of(context).colorScheme.primary : null,
+          onPressed: () async {
+            if (active) {
+              controller.formatSelection(
+                quill.Attribute.clone(quill.Attribute.codeBlock, null),
+              );
+              return;
+            }
+            final lang = await showDialog<String>(
+              context: context,
+              builder: (_) => _CodeLanguageDialog(initial: current),
+            );
+            if (lang == null) return;
+            if (lang.isEmpty) {
+              controller.formatSelection(quill.Attribute.codeBlock);
+            } else {
+              controller.formatSelection(
+                quill.Attribute('code-block',
+                    quill.AttributeScope.block, lang),
+              );
+            }
+          },
+        );
+      },
+    );
+  }
+}
+
+/// Common language identifiers. Free-text entry is allowed — this list
+/// is just a shortcut.
+const _kCommonLanguages = <String>[
+  'plaintext', 'bash', 'c', 'cpp', 'csharp', 'css', 'dart', 'diff',
+  'go', 'graphql', 'html', 'java', 'javascript', 'json', 'kotlin',
+  'markdown', 'php', 'python', 'ruby', 'rust', 'scss', 'sql', 'swift',
+  'toml', 'typescript', 'xml', 'yaml',
+];
+
+class _CodeLanguageDialog extends StatefulWidget {
+  final String? initial;
+  const _CodeLanguageDialog({this.initial});
+
+  @override
+  State<_CodeLanguageDialog> createState() => _CodeLanguageDialogState();
+}
+
+class _CodeLanguageDialogState extends State<_CodeLanguageDialog> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initial ?? '');
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: const Text('Code block language'),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _ctrl,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Language (leave empty for plain text)',
+                border: OutlineInputBorder(),
+              ),
+              onSubmitted: (_) => Navigator.pop(context, _ctrl.text.trim()),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: _kCommonLanguages
+                  .map((lang) => ActionChip(
+                        label: Text(lang, style: theme.textTheme.labelSmall),
+                        onPressed: () => Navigator.pop(context, lang),
+                      ))
+                  .toList(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _ctrl.text.trim()),
+          child: const Text('Apply'),
+        ),
+      ],
     );
   }
 }

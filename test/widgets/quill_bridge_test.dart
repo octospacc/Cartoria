@@ -52,6 +52,30 @@ void main() {
       expect(out, contains('b'));
       expect(out.split('\n').length, greaterThanOrEqualTo(2));
     });
+
+    test('code block language survives round-trip', () {
+      const html =
+          '<pre><code class="language-dart">void main() {}</code></pre>';
+      final ctrl = quillFromHtml(html);
+      final out = quillToHtml(ctrl);
+      // Either form is valid; the language must be present and correct.
+      expect(
+        out,
+        anyOf(contains('data-language="dart"'), contains('language-dart')),
+      );
+      expect(out, contains('void main()'));
+      expect(out, contains('<pre'));
+    });
+
+    test('code block with data-language form round-trips', () {
+      const html = '<pre data-language="dart">void main() {}</pre>';
+      final ctrl = quillFromHtml(html);
+      final out = quillToHtml(ctrl);
+      expect(
+        out,
+        anyOf(contains('data-language="dart"'), contains('language-dart')),
+      );
+    });
   });
 
   group('inline code round-trip', () {
@@ -337,7 +361,8 @@ void main() {
       expect(htmlHasFormatting('<p>a<br>b</p>'), isFalse);
     });
 
-    test('inline formatting caught too (delegates to htmlHasInlineFormatting)', () {
+    test('inline formatting caught too (delegates to htmlHasInlineFormatting)',
+        () {
       for (final tag in ['strong', 'b', 'em', 'i', 'u', 's', 'del', 'code']) {
         expect(
           htmlHasFormatting('<p><$tag>x</$tag></p>'),

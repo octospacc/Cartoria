@@ -615,5 +615,23 @@
   "activityDeletedN": "{count} eliminati",
   "activityOffloadedN": "{count} offloadati",
   "spaceStatsQuoting": "Post che citano",
-  "spaceStatsQuoted": "Post citati"
+  "spaceStatsQuoted": "Post citati",
+
+  "searchFilters": "Filtri",
+  "searchFilterKind": "Tipo di post",
+  "searchFilterKindSet": "Tipo di post: {kind}",
+  "searchFilterKindAny": "Qualsiasi",
+  "searchFilterTags": "Tag",
+  "searchFilterTagsSet": "Tag: {count}",
+  "searchFilterClear": "Cancella",
+  "searchFilterNoTags": "Ancora nessun tag in questo spazio",
+  "searchFilterActive": "{count} filtri attivi",
+  "searchFilterAll": "Tutti",
+  "searchFilterDateAny": "Qualsiasi data",
+
+  "globalSearchTooltip": "Cerca in tutti gli spazi",
+  "globalSearchHint": "Cerca in tutti gli spazi…",
+  "globalSearchPrompt": "Digita per cercare note, segnalibri, titoli, URL e tag in tutti gli spazi.",
+
+  "composerDetachFile": "Stacca file"
 }

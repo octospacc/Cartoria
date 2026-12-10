@@ -48,6 +48,8 @@ extension _FeedAppBarExt on _SpaceFeedScreenState {
                 _searchCtrl.clear();
                 _searchActive = false;
                 _searchDateRange = null;
+                _searchKindFilter = null;
+                _searchTagFilter.clear();
               }),
             )
           : Tooltip(
@@ -76,7 +78,7 @@ extension _FeedAppBarExt on _SpaceFeedScreenState {
               onChanged: (_) => _setStateSafe(() {}),
             )
           : Text('${_space.icon} ${_space.name}'),
-      actions: _searchActive
+            actions: _searchActive
           ? [
               if (_searchCtrl.text.isNotEmpty)
                 IconButton(
@@ -84,13 +86,6 @@ extension _FeedAppBarExt on _SpaceFeedScreenState {
                   tooltip: l.feedSearchClear,
                   onPressed: () => _setStateSafe(_searchCtrl.clear),
                 ),
-              IconButton(
-                icon: Icon(_searchDateRange != null
-                    ? Icons.date_range
-                    : Icons.date_range_outlined),
-                tooltip: l.searchDateRange,
-                onPressed: _pickSearchDateRange,
-              ),
             ]
           : [
               IconButton(
@@ -139,7 +134,8 @@ extension _FeedAppBarExt on _SpaceFeedScreenState {
                   PopupMenuItem(
                       value: 'stats', child: Text(l.spacesStatistics)),
                   PopupMenuItem(value: 'edit', child: Text(l.spacesEdit)),
-                  PopupMenuItem(value: 'import', child: Text(l.feedMenuImport)),
+                  PopupMenuItem(
+                      value: 'import', child: Text(l.feedMenuImport)),
                   PopupMenuItem(
                       value: 'import-source',
                       child: Text(l.feedMenuImportSource)),
@@ -159,15 +155,157 @@ extension _FeedAppBarExt on _SpaceFeedScreenState {
   }
 
   Future<void> _pickSearchDateRange() async {
-    final picked = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2000),
-      lastDate: DateTime.now().add(const Duration(days: 365 * 100)),
-      initialDateRange: _searchDateRange,
-      helpText: context.l10n.searchDateRange,
+    final picked = await showDateRangeCalendar(
+      context,
+      store: widget.store,
+      space: _space,
+      initial: _searchDateRange,
     );
     if (picked == null) return;
     if (!mounted) return;
     _setStateSafe(() => _searchDateRange = picked);
+  }
+}
+
+/// Horizontal row of filters shown below the search AppBar. Every
+/// filter is a chip — nothing is hidden behind a menu.
+class _SearchFilterBar extends StatelessWidget {
+  final VaultStore store;
+  final Space space;
+  final PostKind? kindFilter;
+  final Set<String> tagFilter;
+  final DateTimeRange? dateRange;
+  final ValueChanged<PostKind?> onKindChanged;
+  final void Function(Set<String> tags) onTagsChanged;
+  final VoidCallback onPickDate;
+  final VoidCallback onClearDate;
+  final VoidCallback onClearAll;
+
+  const _SearchFilterBar({
+    required this.store,
+    required this.space,
+    required this.kindFilter,
+    required this.tagFilter,
+    required this.dateRange,
+    required this.onKindChanged,
+    required this.onTagsChanged,
+    required this.onPickDate,
+    required this.onClearDate,
+    required this.onClearAll,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final l = context.l10n;
+
+    final allTags = <String>{};
+    for (final p in store.postsForSpace(space.id)) {
+      allTags.addAll(p.tags);
+    }
+    final sortedTags = allTags.toList()..sort();
+    final anyFilter = kindFilter != null ||
+        tagFilter.isNotEmpty ||
+        dateRange != null;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainer,
+        border: Border(
+          bottom: BorderSide(color: theme.colorScheme.outlineVariant),
+        ),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          children: [
+            _kindChip(l, null, l.searchFilterAll),
+            const SizedBox(width: 6),
+            _kindChip(l, PostKind.note, l.composerNote),
+            const SizedBox(width: 6),
+            _kindChip(l, PostKind.bookmark, l.composerLink),
+            const SizedBox(width: 8),
+            const _ChipDivider(),
+            const SizedBox(width: 8),
+            InputChip(
+              avatar: Icon(
+                dateRange != null
+                    ? Icons.date_range
+                    : Icons.date_range_outlined,
+                size: 16,
+              ),
+              label: Text(
+                dateRange == null
+                    ? l.searchFilterDateAny
+                    : '${_fmtDate(dateRange!.start)} – '
+                        '${_fmtDate(dateRange!.end)}',
+              ),
+              onPressed: onPickDate,
+              onDeleted: dateRange == null ? null : onClearDate,
+              deleteIcon: const Icon(Icons.close, size: 16),
+            ),
+            if (sortedTags.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              const _ChipDivider(),
+              const SizedBox(width: 8),
+            ],
+            for (final tag in sortedTags) ...[
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: FilterChip(
+                  label: Text('#$tag'),
+                  selected: tagFilter.contains(tag),
+                  onSelected: (v) {
+                    final next = {...tagFilter};
+                    if (v) {
+                      next.add(tag);
+                    } else {
+                      next.remove(tag);
+                    }
+                    onTagsChanged(next);
+                  },
+                ),
+              ),
+            ],
+            if (anyFilter) ...[
+              const SizedBox(width: 4),
+              TextButton(
+                onPressed: onClearAll,
+                child: Text(l.searchFilterClear),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _kindChip(AppLocalizations l, PostKind? kind, String label) {
+    final selected = kindFilter == kind;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onKindChanged(kind),
+    );
+  }
+
+  static String _fmtDate(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}
+
+class _ChipDivider extends StatelessWidget {
+  const _ChipDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 24,
+      child: VerticalDivider(
+        width: 1,
+        color: Theme.of(context).colorScheme.outlineVariant,
+      ),
+    );
   }
 }

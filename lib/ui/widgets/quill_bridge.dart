@@ -64,32 +64,83 @@ List<dynamic> _convertHtmlBlocks(String html) {
   return result;
 }
 
-/// `<pre>line1\nline2\nline3</pre>` becomes per-line ops, each ending
-/// with a `code-block`-attributed newline. This is the canonical Quill
-/// delta form and preserves internal newlines regardless of how the
-/// library's markdown→delta layer might mangle them.
+/// `<pre>line1\nline2</pre>` → per-line ops, each terminated by a
+/// `code-block`-attributed newline. When the inner `<code>` carries a
+/// `class="language-X"`, the attribute value becomes `'X'`; otherwise
+/// it stays `true` (plaintext). The value form `true` vs `'X'` is what
+/// `QuillDeltaToHtmlConverter` uses to decide whether to emit a
+/// `class="language-X"` on the `<code>` element.
 List<dynamic> _preToDelta(String preHtml) {
-  final re = RegExp(r'<pre\b[^>]*>([\s\S]*?)</pre\s*>', caseSensitive: false);
-  final m = re.firstMatch(preHtml);
-  if (m == null) return const [];
-  var content = m.group(1) ?? '';
-  content = content.replaceAll(
-      RegExp(r'</?code\b[^>]*>', caseSensitive: false), '');
+  final preRe =
+      RegExp(r'<pre\b[^>]*>([\s\S]*?)</pre\s*>', caseSensitive: false);
+  final preMatch = preRe.firstMatch(preHtml);
+  if (preMatch == null) return const [];
+  var content = preMatch.group(1) ?? '';
+
+  String? language;
+  final codeRe = RegExp(
+      r'<code\b([^>]*)>([\s\S]*?)</code\s*>',
+      caseSensitive: false);
+  final codeMatch = codeRe.firstMatch(content);
+
+  if (codeMatch != null) {
+    final attrs = codeMatch.group(1) ?? '';
+    language = _extractLanguage(attrs);
+    content = codeMatch.group(2) ?? content;
+  } else {
+    final preAttrs = RegExp(r'<pre\b([^>]*)>', caseSensitive: false)
+        .firstMatch(preHtml);
+    if (preAttrs != null) {
+      language = _extractLanguage(preAttrs.group(1) ?? '');
+    }
+    content = content.replaceAll(
+        RegExp(r'</?code\b[^>]*>', caseSensitive: false), '');
+  }
+
   content = unescapeHtml(content);
   content = content.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
   while (content.endsWith('\n')) {
     content = content.substring(0, content.length - 1);
   }
   if (content.isEmpty) return const [];
+
+  final codeBlockValue = (language != null && language.isNotEmpty)
+      ? language
+      : true;
   final ops = <dynamic>[];
   for (final line in content.split('\n')) {
     ops.add({'insert': line});
     ops.add({
       'insert': '\n',
-      'attributes': {'code-block': true},
+      'attributes': {'code-block': codeBlockValue},
     });
   }
   return ops;
+}
+
+/// Accepts either form emitted by HTML→delta pipelines:
+///   - `class="language-dart"`    (classic Prism/Highlight.js form)
+///   - `data-language="dart"`     (flutter_quill_delta_to_html)
+String? _extractLanguage(String attrs) {
+  if (attrs.isEmpty) return null;
+  final classMatch = RegExp(
+    r'''class\s*=\s*["']([^"']*)["']''',
+    caseSensitive: false,
+  ).firstMatch(attrs);
+  if (classMatch != null) {
+    final m = RegExp(r'language-([A-Za-z0-9_+#-]+)')
+        .firstMatch(classMatch.group(1)!);
+    if (m != null) return m.group(1)!.toLowerCase();
+  }
+  final dataMatch = RegExp(
+    r'''data-language\s*=\s*["']([^"']+)["']''',
+    caseSensitive: false,
+  ).firstMatch(attrs);
+  if (dataMatch != null) {
+    final v = dataMatch.group(1)!.trim();
+    if (v.isNotEmpty) return v.toLowerCase();
+  }
+  return null;
 }
 
 bool _endsWithNewline(List<dynamic> ops) {
@@ -137,31 +188,44 @@ void _stripTrailingEmptyNewlines(List<dynamic> ops) {
   }
 }
 
+/// Normalises legacy `<span style="font-family: monospace">` to
+/// `<code>`, and strips attributes from inline `<code>` tags. **Does
+/// not touch `<pre>` blocks** — their inner `<code class="language-X">`
+/// is what carries the code-block language through to `_preToDelta`,
+/// and stripping it here would lose that information.
 String _normalizeCodeTags(String html) {
-  var out = html.replaceAllMapped(
+  final preBlocks = <String>[];
+  final protected = html.replaceAllMapped(
+    RegExp(r'<pre\b[^>]*>[\s\S]*?</pre\s*>', caseSensitive: false),
+    (m) {
+      preBlocks.add(m.group(0)!);
+      return '__CARTORIA_PRE_${preBlocks.length - 1}__';
+    },
+  );
+
+  var out = protected.replaceAllMapped(
     RegExp(
-      r'<span\s+style="[^"]*font-family:\s*monospace[^"]*">(.*?)</span>',
-      dotAll: true,
+      r'<span\s+style="[^"]*font-family:\s*monospace[^"]*">([\s\S]*?)</span>',
       caseSensitive: false,
     ),
     (m) => '<code>${m[1]}</code>',
   );
   out = out.replaceAllMapped(
-    RegExp(
-      r'<code\b[^>]*>(.*?)</code\s*>',
-      dotAll: true,
-      caseSensitive: false,
-    ),
+    RegExp(r'<code\b[^>]*>([\s\S]*?)</code\s*>', caseSensitive: false),
     (m) => '<code>${m[1]}</code>',
   );
+
+  for (var i = 0; i < preBlocks.length; i++) {
+    out = out.replaceAll('__CARTORIA_PRE_${i}__', preBlocks[i]);
+  }
   return out;
 }
 
 String _encodeInlineCode(String html) {
   final preBlocks = <String>[];
   final protected = html.replaceAllMapped(
-    RegExp(r'<pre\b[^>]*>.*?</pre\s*>',
-        dotAll: true, caseSensitive: false),
+    RegExp(r'<pre\b[^>]*>[\s\S]*?</pre\s*>',
+        caseSensitive: false),
     (m) {
       preBlocks.add(m.group(0)!);
       return '$_preOpen${preBlocks.length - 1}$_preClose';

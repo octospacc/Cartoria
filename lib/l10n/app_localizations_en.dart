@@ -2338,4 +2338,56 @@ class AppLocalizationsEn extends AppLocalizations {
   String activityOffloadedN(Object count) {
     return '$count offloaded';
   }
+
+  @override
+  String get searchFilters => 'Filters';
+
+  @override
+  String get searchFilterKind => 'Post type';
+
+  @override
+  String searchFilterKindSet(Object kind) {
+    return 'Post type: $kind';
+  }
+
+  @override
+  String get searchFilterKindAny => 'Any';
+
+  @override
+  String get searchFilterTags => 'Tags';
+
+  @override
+  String searchFilterTagsSet(Object count) {
+    return 'Tags: $count';
+  }
+
+  @override
+  String get searchFilterClear => 'Clear';
+
+  @override
+  String get searchFilterNoTags => 'No tags in this space yet';
+
+  @override
+  String searchFilterActive(Object count) {
+    return '$count active filters';
+  }
+
+  @override
+  String get searchFilterAll => 'All';
+
+  @override
+  String get searchFilterDateAny => 'Any date';
+
+  @override
+  String get globalSearchTooltip => 'Search all spaces';
+
+  @override
+  String get globalSearchHint => 'Search across all spaces…';
+
+  @override
+  String get globalSearchPrompt =>
+      'Type to search notes, bookmarks, titles, URLs, and tags across every space.';
+
+  @override
+  String get composerDetachFile => 'Detach file';
 }

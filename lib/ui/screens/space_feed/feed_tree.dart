@@ -2,64 +2,23 @@ part of '../space_feed.dart';
 
 extension _FeedTreeExt on _SpaceFeedScreenState {
   Set<String> _computeMatches(String query) {
-    final terms = query
-        .toLowerCase()
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((t) => t.isNotEmpty)
-        .toList();
-    // Date filter alone (no text query) still produces a result set.
-    if (terms.isEmpty && _searchDateRange == null) return {};
     final spaceId = widget.space.id;
     final posts = widget.store.postsForSpace(spaceId);
-    final matches = <String>{};
+    final fileNames = <String, String>{};
     for (final p in posts) {
-      if (!postMatchesDateRange(p, _searchDateRange)) continue;
-      if (terms.isEmpty) {
-        // Date-only filter: match every post in range.
-        matches.add(p.id);
-        continue;
-      }
-      final buf = StringBuffer();
-      buf.write(p.plaintext);
-      buf.write(' ');
-      if (p.title != null) {
-        buf.write(p.title);
-        buf.write(' ');
-      }
-      if (p.description != null) {
-        buf.write(p.description);
-        buf.write(' ');
-      }
-      if (p.url != null) {
-        buf.write(p.url);
-        buf.write(' ');
-      }
-      for (final t in p.tags) {
-        buf.write(t);
-        buf.write(' ');
-      }
       for (final fid in p.fileIds) {
         final f = widget.store.fileById(spaceId, fid);
-        if (f != null) {
-          buf.write(f.name);
-          buf.write(' ');
-        }
-      }
-      for (final q in p.quotedExternals) {
-        buf.write(q.text);
-        buf.write(' ');
-        if (q.author != null) {
-          buf.write(q.author);
-          buf.write(' ');
-        }
-      }
-      final hay = buf.toString().toLowerCase();
-      if (terms.every(hay.contains)) {
-        matches.add(p.id);
+        if (f != null) fileNames[fid] = f.name;
       }
     }
-    return matches;
+    return filterPostIds(
+      posts,
+      query: query,
+      kindFilter: _searchKindFilter,
+      tagFilter: _searchTagFilter,
+      dateRange: _searchDateRange,
+      fileNamesById: fileNames,
+    );
   }
 
   Set<String> _withAncestors(Set<String> matches) {
@@ -89,9 +48,12 @@ extension _FeedTreeExt on _SpaceFeedScreenState {
 
   List<_PostNode> _buildTree({Set<String>? visible}) {
     final allPosts = widget.store.postsForSpace(widget.space.id);
+    final seen = <String>{};
     final posts = visible == null
-        ? allPosts
-        : allPosts.where((p) => visible.contains(p.id)).toList();
+        ? allPosts.where((p) => seen.add(p.id)).toList()
+        : allPosts
+            .where((p) => visible.contains(p.id) && seen.add(p.id))
+            .toList();
     final ids = {for (final p in posts) p.id};
     final childrenByParent = <String?, List<Post>>{};
     for (final p in posts) {
@@ -117,10 +79,14 @@ extension _FeedTreeExt on _SpaceFeedScreenState {
 
   void _refreshQuotesMap() {
     final all = widget.store.postsForSpace(widget.space.id);
+    final seenPosts = <String>{};
+    final seenQuotes = <String, Set<String>>{};
     final map = <String, List<Post>>{};
     for (final p in all) {
+      if (!seenPosts.add(p.id)) continue;
       final qid = p.quotedPostId;
       if (qid == null || qid == p.id) continue;
+      if (!seenQuotes.putIfAbsent(qid, () => {}).add(p.id)) continue;
       map.putIfAbsent(qid, () => <Post>[]).add(p);
     }
     for (final list in map.values) {
@@ -132,17 +98,20 @@ extension _FeedTreeExt on _SpaceFeedScreenState {
   Widget _buildContent() {
     _refreshQuotesMap();
     final query = _searchActive ? _searchCtrl.text.trim() : '';
-    final hasDateFilter = _searchDateRange != null;
-    if (query.isEmpty && !hasDateFilter) {
+    final hasAnyFilter = _searchDateRange != null ||
+        _searchKindFilter != null ||
+        _searchTagFilter.isNotEmpty;
+    if (query.isEmpty && !hasAnyFilter) {
       return _buildFeed(_buildTree(), searchMode: false);
     }
-    if (query.isEmpty && hasDateFilter && !_searchActive) {
-      // Date filter set but search UI closed — treat as plain feed.
+    if (query.isEmpty && hasAnyFilter && !_searchActive) {
       return _buildFeed(_buildTree(), searchMode: false);
     }
     final matches = _computeMatches(query);
     if (matches.isEmpty) {
-      return _emptyState(context.l10n.feedSearchNoResults(query));
+      return _emptyState(query.isEmpty
+          ? context.l10n.feedSearchNoResults('')
+          : context.l10n.feedSearchNoResults(query));
     }
     final visible = _withAncestors(matches);
     final roots = _buildTree(visible: visible);
@@ -151,7 +120,8 @@ extension _FeedTreeExt on _SpaceFeedScreenState {
         _SearchBanner(
           count: matches.length,
           dateRange: _searchDateRange,
-          onClearDateRange: () => _setStateSafe(() => _searchDateRange = null),
+          onClearDateRange: () =>
+              _setStateSafe(() => _searchDateRange = null),
         ),
         Expanded(child: _buildFeed(roots, searchMode: true)),
       ],

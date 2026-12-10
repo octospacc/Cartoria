@@ -14,6 +14,7 @@ import '../space_dialogs.dart';
 import '../widgets/space_stats_dialog.dart';
 import '../widgets/app_footer.dart';
 import 'activity_screen.dart';
+import 'global_search_screen.dart';
 import 'hooks_list.dart';
 import 'space_feed.dart';
 import 'sync_screen.dart';
@@ -59,6 +60,16 @@ class SpaceListScreen extends StatelessWidget {
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => ActivityScreen(store: store)),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.search),
+            tooltip: l.globalSearchTooltip,
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => GlobalSearchScreen(store: store),
+              ),
             ),
           ),
           IconButton(

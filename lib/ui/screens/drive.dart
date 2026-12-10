@@ -10,6 +10,7 @@ import '../../platform/clipboard_files.dart';
 import '../../platform/file_save.dart';
 import '../../util/file_category.dart';
 import '../../util/search_filter.dart';
+import '../widgets/date_range_calendar.dart';
 import '../widgets/escape_back.dart';
 import '../widgets/file_thumbnail.dart';
 import '../widgets/file_usage_sheet.dart';
@@ -717,12 +718,11 @@ class _DriveScreenState extends State<DriveScreen> {
   }
 
   Future<void> _pickSearchDateRange(BuildContext context) async {
-    final picked = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2000),
-      lastDate: DateTime.now().add(const Duration(days: 365 * 100)),
-      initialDateRange: _searchDateRange,
-      helpText: context.l10n.searchDateRange,
+    final picked = await showDateRangeCalendar(
+      context,
+      store: widget.store,
+      space: _space,
+      initial: _searchDateRange,
     );
     if (picked == null) return;
     if (!mounted) return;

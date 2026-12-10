@@ -61,8 +61,15 @@ class _PostBodyTextState extends State<PostBodyText> {
   static final _urlRe = RegExp(r'https?://[^\s<>"]+', caseSensitive: false);
 
   static String? _styleValue(String style, String key) {
-    final re = RegExp('$key\\s*:\\s*([^;]+)', caseSensitive: false);
-    return re.firstMatch(style)?.group(1)?.trim();
+    final lowerKey = key.toLowerCase();
+    for (final part in style.split(';')) {
+      final colon = part.indexOf(':');
+      if (colon < 0) continue;
+      if (part.substring(0, colon).trim().toLowerCase() == lowerKey) {
+        return part.substring(colon + 1).trim();
+      }
+    }
+    return null;
   }
 
   Color _surfaceColor(ThemeData theme) =>

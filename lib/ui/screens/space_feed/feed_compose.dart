@@ -103,6 +103,20 @@ extension _FeedComposeExt on _SpaceFeedScreenState {
     });
   }
 
+  /// Persists a drag-reorder of the pending-attachment list. Mirrors
+  /// `ReorderableListView`'s index convention: `newIndex` is the target
+  /// slot *before* removal when moving an item down, so decrement once.
+  void _reorderPendingFiles(int oldIndex, int newIndex) {
+    if (oldIndex == newIndex) return;
+    _updateInlineState(() {
+      if (newIndex > oldIndex) newIndex -= 1;
+      if (oldIndex < 0 || oldIndex >= _pendingFileIds.length) return;
+      final moved = _pendingFileIds.removeAt(oldIndex);
+      final target = newIndex.clamp(0, _pendingFileIds.length);
+      _pendingFileIds.insert(target, moved);
+    });
+  }
+
   Future<void> _loadInlineDraft() async {
     final draft = await _inlineDraftCtrl.loadRestored();
     if (draft == null || !mounted) return;
