@@ -372,4 +372,73 @@ void main() {
       }
     });
   });
+
+  group('adjacent and separated pre blocks', () {
+    test('0 newlines between pre blocks → no blank-line op', () {
+      final ctrl = quillFromHtml('<pre>A</pre><pre>B</pre>');
+      final delta = ctrl.document.toDelta().toJson();
+      final plain = delta.where((op) {
+        if (op is! Map) return false;
+        final attrs = op['attributes'];
+        return op['insert'] == '\n' &&
+            (attrs == null || (attrs is Map && attrs.isEmpty));
+      }).length;
+      expect(plain, 0);
+    });
+
+    test('1 newline between pre blocks → no blank-line op', () {
+      final ctrl = quillFromHtml('<pre>A</pre>\n<pre>B</pre>');
+      final delta = ctrl.document.toDelta().toJson();
+      final plain = delta.where((op) {
+        if (op is! Map) return false;
+        final attrs = op['attributes'];
+        return op['insert'] == '\n' &&
+            (attrs == null || (attrs is Map && attrs.isEmpty));
+      }).length;
+      expect(plain, 0);
+    });
+
+    test('2 newlines between pre blocks → 1 blank-line op', () {
+      final ctrl = quillFromHtml('<pre>A</pre>\n\n<pre>B</pre>');
+      final delta = ctrl.document.toDelta().toJson();
+      final plain = delta.where((op) {
+        if (op is! Map) return false;
+        final attrs = op['attributes'];
+        return op['insert'] == '\n' &&
+            (attrs == null || (attrs is Map && attrs.isEmpty));
+      }).length;
+      expect(plain, 1);
+    });
+
+    test('3 newlines between pre blocks → 2 blank-line ops', () {
+      final ctrl = quillFromHtml('<pre>A</pre>\n\n\n<pre>B</pre>');
+      final delta = ctrl.document.toDelta().toJson();
+      final plain = delta.where((op) {
+        if (op is! Map) return false;
+        final attrs = op['attributes'];
+        return op['insert'] == '\n' &&
+            (attrs == null || (attrs is Map && attrs.isEmpty));
+      }).length;
+      expect(plain, 2);
+    });
+
+    test('different-language adjacent pre blocks stay separate', () {
+      final ctrl = quillFromHtml(
+          '<pre data-language="dart">A</pre>'
+          '<pre data-language="python">B</pre>');
+      final delta = ctrl.document.toDelta().toJson();
+      final languages = <String>{};
+      for (final op in delta) {
+        if (op is! Map) continue;
+        final attrs = op['attributes'];
+        if (op['insert'] == '\n' &&
+            attrs is Map &&
+            attrs.containsKey('code-block')) {
+          final v = attrs['code-block'];
+          if (v is String) languages.add(v);
+        }
+      }
+      expect(languages, containsAll(<String>['dart', 'python']));
+    });
+  });
 }

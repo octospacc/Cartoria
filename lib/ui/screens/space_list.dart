@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ import '../space_actions.dart';
 import '../space_dialogs.dart';
 import '../widgets/space_stats_dialog.dart';
 import '../widgets/app_footer.dart';
+import '../../util/space_theme.dart';
 import '../../util/editor_colors.dart';
 import 'activity_screen.dart';
 import 'global_search_screen.dart';
@@ -94,13 +96,7 @@ class SpaceListScreen extends StatelessWidget {
                     itemBuilder: (context, i) {
                       final space = store.spaces[i];
                       return ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: space.colorHex != null
-                              ? parseColor(space.colorHex!)
-                              : null,
-                          child: Text(space.icon,
-                              style: const TextStyle(fontSize: 20)),
-                        ),
+                        leading: _SpaceAvatar(space: space),
                         title: Text(space.name),
                         subtitle: Text(_subtitleFor(context, store, space)),
                         trailing: PopupMenuButton<String>(
@@ -153,7 +149,7 @@ class SpaceListScreen extends StatelessWidget {
 
   Future<void> _newSpace(BuildContext context) async {
     final l = context.l10n;
-    final result = await showSpaceDialog(
+    final result = await showSpaceEditDialog(
       context,
       initialName: '',
       initialIcon: kSpaceIcons.first,
@@ -171,7 +167,7 @@ class SpaceListScreen extends StatelessWidget {
 
   Future<void> _editSpace(BuildContext context, Space space) async {
     final l = context.l10n;
-    final result = await showSpaceDialog(
+    final result = await showSpaceEditDialog(
       context,
       initialName: space.name,
       initialIcon: space.icon,
@@ -315,7 +311,7 @@ class SpaceListScreen extends StatelessWidget {
           if (!context.mounted) {
             return (summary: null, error: null, cancelled: true);
           }
-          final result = await showSpaceDialog(
+          final result = await showSpaceEditDialog(
             context,
             initialName: file.title ?? l.spaceImportDefaultBookmarksName,
             initialIcon: '📚',
@@ -418,4 +414,89 @@ class _EmptyState extends StatelessWidget {
       ),
     );
   }
+}
+
+class _SpaceAvatar extends StatelessWidget {
+  final Space space;
+  const _SpaceAvatar({required this.space});
+
+  /// The app's hardcoded seed from `main.dart`. Used as the hue for a
+  /// space that hasn't picked a custom colour — the avatar should be
+  /// recognisably "Cartoria rust" even in that case.
+  static const Color _appSeed = Color(0xFFA0432B);
+
+  /// Computes the background colour for a space's avatar swatch.
+  ///
+  /// Inverted tones vs the rest of the theme: pastel in light mode, deep
+  /// in dark. `seedHex` null falls back to the app's default seed.
+  @visibleForTesting
+  Color kSpaceAvatarColor({
+    required String? seedHex,
+    required Brightness brightness,
+  }) {
+    const appSeed = Color(0xFFA0432B);
+    final base = seedHex != null ? (parseColor(seedHex) ?? appSeed) : appSeed;
+    final hsl = HSLColor.fromColor(base);
+    final isLight = brightness == Brightness.light;
+    return hsl
+        .withLightness(isLight ? 0.78 : 0.42)
+        .withSaturation(hsl.saturation.clamp(0.5, 0.85))
+        .toColor();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isLight = theme.brightness == Brightness.light;
+
+    final base = space.colorHex != null
+        ? (parseColor(space.colorHex!) ?? _appSeed)
+        : _appSeed;
+
+    // Inverted tones: pastel in light mode, deep in dark mode —
+    // opposite of the M3 primary tones used everywhere else. Makes
+    // the emoji legible against its circle: black-on-pastel in light,
+    // white-on-deep in dark.
+    final hsl = HSLColor.fromColor(base);
+    final bg = kSpaceAvatarColor(
+      seedHex: space.colorHex,
+      brightness: theme.brightness,
+    );
+    final fg = _relLum(bg) > 0.55 ? Colors.black : Colors.white;
+
+    return CircleAvatar(
+      backgroundColor: bg,
+      child: Text(
+        space.icon,
+        style: TextStyle(fontSize: 20, color: fg),
+      ),
+    );
+  }
+}
+
+double _relLum(Color c) {
+  double f(double v) =>
+      v <= 0.03928 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+  return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+}
+
+/// Computes the background colour for a space's avatar swatch.
+///
+/// Inverted tones vs the rest of the theme: pastel in light mode, deep
+/// in dark. `seedHex` null falls back to the app's default seed.
+@visibleForTesting
+Color kSpaceAvatarColor({
+  required String? seedHex,
+  required Brightness brightness,
+}) {
+  const appSeed = Color(0xFFA0432B);
+  final base = seedHex != null
+      ? (parseColor(seedHex) ?? appSeed)
+      : appSeed;
+  final hsl = HSLColor.fromColor(base);
+  final isLight = brightness == Brightness.light;
+  return hsl
+      .withLightness(isLight ? 0.78 : 0.42)
+      .withSaturation(hsl.saturation.clamp(0.5, 0.85))
+      .toColor();
 }

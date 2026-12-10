@@ -12,6 +12,7 @@ import '../../widgets/file_thumbnail.dart';
 import '../../widgets/hook_status_dialog.dart';
 import '../../widgets/post_body.dart';
 import '../../widgets/post_source_dialog.dart';
+import '../../widgets/tag_chip.dart';
 import 'inline_media.dart';
 import 'link_preview_card.dart';
 import 'media_widgets.dart';
@@ -34,6 +35,13 @@ class PostCard extends StatelessWidget {
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final void Function(String postId, String spaceId)? onQuoteTap;
+
+  /// Called when the user taps a tag chip. Caller-supplied so the card
+  /// stays presentation-only; the feed provides a handler that opens
+  /// search filtered to that tag. Null disables the interaction (used
+  /// in selection and search modes where chip taps would compete with
+  /// the mode's own gestures).
+  final void Function(String tag)? onTagTap;
 
   final bool selectionMode;
   final bool isSelected;
@@ -60,7 +68,7 @@ class PostCard extends StatelessWidget {
   final bool hasNestedReplies;
   final bool allThreadExpanded;
   final VoidCallback? onToggleThread;
-  
+
   final VoidCallback? onAdvancedFields;
 
   const PostCard({
@@ -78,6 +86,7 @@ class PostCard extends StatelessWidget {
     required this.onEdit,
     required this.onDelete,
     this.onQuoteTap,
+    this.onTagTap,
     this.selectionMode = false,
     this.isSelected = false,
     this.onCardTap,
@@ -136,8 +145,7 @@ class PostCard extends StatelessWidget {
       );
       borderWidth = 2;
     } else {
-      borderColor =
-          theme.colorScheme.outlineVariant.withValues(alpha: 0.6);
+      borderColor = theme.colorScheme.outlineVariant.withValues(alpha: 0.6);
       backgroundColor = theme.colorScheme.surfaceContainerLow;
       borderWidth = 1;
     }
@@ -204,8 +212,7 @@ class PostCard extends StatelessWidget {
                               Padding(
                                 padding: const EdgeInsets.only(top: 8),
                                 child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: visualFiles
                                       .map((f) => Padding(
                                             padding: const EdgeInsets.only(
@@ -240,7 +247,12 @@ class PostCard extends StatelessWidget {
                                 spacing: 4,
                                 runSpacing: 4,
                                 children: post.tags
-                                    .map((t) => _TagChip(tag: t))
+                                    .map((t) => TagChip(
+                                          tag: t,
+                                          onTap: onTagTap == null
+                                              ? null
+                                              : () => onTagTap!(t),
+                                        ))
                                     .toList(),
                               ),
                             ],
@@ -258,8 +270,8 @@ class PostCard extends StatelessWidget {
                               const SizedBox(height: 8),
                               ...post.quotedExternals
                                   .map((q) => Padding(
-                                        padding: const EdgeInsets.only(
-                                            bottom: 6),
+                                        padding:
+                                            const EdgeInsets.only(bottom: 6),
                                         child: _QuotedExternalCard(quote: q),
                                       ))
                                   .toList(),

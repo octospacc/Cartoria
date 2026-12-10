@@ -21,10 +21,12 @@ import '../../util/post_serialization.dart';
 import '../../util/search_filter.dart';
 import '../../util/editor_colors.dart';
 import '../../data/sync/sync_config.dart';
+import '../../util/space_theme.dart';
 import '../../util/search_filter_matcher.dart';
 import '../bookmark_import_helpers.dart';
 import '../space_actions.dart';
 import '../space_dialogs.dart';
+import '../widgets/space_dialog_helpers.dart';
 import '../widgets/escape_back.dart';
 import '../widgets/quill_bridge.dart';
 import '../widgets/space_stats_dialog.dart';
@@ -71,8 +73,7 @@ class _SpaceFeedScreenState extends State<SpaceFeedScreen> {
   final _urlCtrl = TextEditingController();
   final _searchCtrl = TextEditingController();
   final _searchFocusNode = FocusNode();
-  final FocusNode _composerFocusNode =
-      FocusNode(debugLabel: 'feed-composer');
+  final FocusNode _composerFocusNode = FocusNode(debugLabel: 'feed-composer');
   final FocusNode _inlineQuillFocusNode =
       FocusNode(debugLabel: 'feed-inline-quill');
   bool _escHandledThisPress = false;
@@ -171,103 +172,118 @@ class _SpaceFeedScreenState extends State<SpaceFeedScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final baseTheme = _space.colorHex != null
-        ? theme.copyWith(
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: parseColor(_space.colorHex!) ??
-                  theme.colorScheme.primary,
-              brightness: theme.brightness,
-            ),
-          )
-        : theme;
-
-    return Theme(
-      data: baseTheme,
-      child: EscapeBack(
-        child: withClipboardPasteListener(
-            onFiles: _onPastedFiles,
-            child: AnimatedBuilder(
-              animation: widget.store,
-              builder: (context, _) {
-                return Scaffold(
-                  appBar: _buildAppBar(),
-                                    body: Column(
-                    children: [
-                      if (_searchActive)
-                        _SearchFilterBar(
-                          store: widget.store,
-                          space: _space,
-                          kindFilter: _searchKindFilter,
-                          tagFilter: _searchTagFilter,
-                          dateRange: _searchDateRange,
-                          onKindChanged: (k) =>
-                              _setStateSafe(() => _searchKindFilter = k),
-                          onTagsChanged: (tags) => _setStateSafe(() {
-                            _searchTagFilter
-                              ..clear()
-                              ..addAll(tags);
-                          }),
-                          onPickDate: _pickSearchDateRange,
-                          onClearDate: () =>
-                              _setStateSafe(() => _searchDateRange = null),
-                          onClearAll: () => _setStateSafe(() {
-                            _searchKindFilter = null;
-                            _searchTagFilter.clear();
-                            _searchDateRange = null;
-                          }),
-                        ),
-                      Expanded(
-                        child: Center(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 760),
-                            child: _buildContent(),
-                          ),
-                        ),
-                      ),
-                      if (!_searchActive && !_selectionMode)
-                        Focus(
-                          focusNode: _composerFocusNode,
-                          canRequestFocus: false,
-                          child: _withPasteShortcut(
-                            _ComposerFooter(
-                              child: InlineComposer(
-                                kind: _kind,
-                                onKindChanged: (k) =>
-                                    _updateInlineState(() => _kind = k),
-                                bodyCtrl: _bodyCtrl,
-                                quillCtrl: _inlineQuillCtrl,
-                                rich: widget.store.richEditorEnabled,
-                                urlCtrl: _urlCtrl,
-                                pendingFileIds: _pendingFileIds,
-                                store: widget.store,
-                                space: widget.space,
-                                onAttach: _attach,
-                                onSend: _sending ? null : _send,
-                                onRemoveFile: (id) => _updateInlineState(
-                                    () => _pendingFileIds.remove(id)),
-                                onReorderFiles: _reorderPendingFiles,
-                                postDateTime: _postDateTime,
-                                onPostDateTimeChanged: (v) =>
-                                    _updateInlineState(
-                                        () => _postDateTime = v),
-                                skipHooks: _skipHooks,
-                                onSkipHooksChanged: (v) =>
-                                    _updateInlineState(
-                                        () => _skipHooks = v),
-                                onReset: _resetInlineComposer,
-                                warnDraftLoss:
-                                    !widget.store.richEditorEnabled &&
-                                        _preservedBodyDelta != null,
+    return AnimatedBuilder(
+      animation: widget.store,
+      builder: (context, _) {
+        final baseTheme = Theme.of(context);
+        final themed = spaceThemeFor(baseTheme, _space.colorHex);
+        return Theme(
+          data: themed,
+          child: EscapeBack(
+            onEscape: _selectionMode || _searchActive
+                ? () {
+                    if (_selectionMode) {
+                      _exitSelectionMode();
+                    } else {
+                      _setStateSafe(() {
+                        _searchCtrl.clear();
+                        _searchActive = false;
+                        _searchDateRange = null;
+                        _searchKindFilter = null;
+                        _searchTagFilter.clear();
+                      });
+                    }
+                  }
+                : null,
+            child: withClipboardPasteListener(
+              onFiles: _onPastedFiles,
+              child: AnimatedBuilder(
+                animation: widget.store,
+                builder: (context, _) {
+                  return Scaffold(
+                      appBar: _buildAppBar(),
+                      body: Column(
+                        children: [
+                          if (_searchActive)
+                            _SearchFilterBar(
+                              store: widget.store,
+                              space: _space,
+                              kindFilter: _searchKindFilter,
+                              tagFilter: _searchTagFilter,
+                              dateRange: _searchDateRange,
+                              onKindChanged: (k) =>
+                                  _setStateSafe(() => _searchKindFilter = k),
+                              onTagsChanged: (tags) => _setStateSafe(() {
+                                _searchTagFilter
+                                  ..clear()
+                                  ..addAll(tags);
+                              }),
+                              onPickDate: _pickSearchDateRange,
+                              onClearDate: () =>
+                                  _setStateSafe(() => _searchDateRange = null),
+                              onClearAll: () => _setStateSafe(() {
+                                _searchKindFilter = null;
+                                _searchTagFilter.clear();
+                                _searchDateRange = null;
+                              }),
+                            ),
+                          Expanded(
+                            child: Center(
+                              child: ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(maxWidth: 760),
+                                child: _buildContent(),
                               ),
                             ),
                           ),
-                        )
-                    ],
-                  ),
-                );
-              },
-            ))));
+                          if (!_searchActive && !_selectionMode)
+                            Focus(
+                              focusNode: _composerFocusNode,
+                              canRequestFocus: false,
+                              child: _withPasteShortcut(
+                                _ComposerFooter(
+                                  child: InlineComposer(
+                                    kind: _kind,
+                                    onKindChanged: (k) =>
+                                        _updateInlineState(() => _kind = k),
+                                    bodyCtrl: _bodyCtrl,
+                                    quillCtrl: _inlineQuillCtrl,
+                                    rich: widget.store.richEditorEnabled,
+                                    urlCtrl: _urlCtrl,
+                                    pendingFileIds: _pendingFileIds,
+                                    store: widget.store,
+                                    space: widget.space,
+                                    onAttach: _attach,
+                                    onSend: _sending ? null : _send,
+                                    onRemoveFile: (id) => _updateInlineState(
+                                        () => _pendingFileIds.remove(id)),
+                                    onReorderFiles: _reorderPendingFiles,
+                                    postDateTime: _postDateTime,
+                                    onPostDateTimeChanged: (v) =>
+                                        _updateInlineState(
+                                            () => _postDateTime = v),
+                                    skipHooks: _skipHooks,
+                                    onSkipHooksChanged: (v) =>
+                                        _updateInlineState(
+                                            () => _skipHooks = v),
+                                    onReset: _resetInlineComposer,
+                                    warnDraftLoss:
+                                        !widget.store.richEditorEnabled &&
+                                            _preservedBodyDelta != null,
+                                  ),
+                                ),
+                              ),
+                            )
+                        ],
+                      ),
+                    );
+                },
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   /// True if focus is anywhere inside the inline composer.

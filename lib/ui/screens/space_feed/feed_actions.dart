@@ -3,7 +3,7 @@ part of '../space_feed.dart';
 extension _FeedActionsExt on _SpaceFeedScreenState {
   Future<void> _editSpace() async {
     final l = context.l10n;
-    final result = await showSpaceDialog(
+    final result = await showSpaceEditDialog(
       context,
       initialName: _space.name,
       initialIcon: _space.icon,
@@ -107,8 +107,8 @@ extension _FeedActionsExt on _SpaceFeedScreenState {
 
   Future<void> _pastePostSource() async {
     final l = context.l10n;
-    final post = await showDialog<Post>(
-      context: context,
+    final post = await showSpaceDialog<Post>(
+      context,
       builder: (_) => _PastePostSourceDialog(
         store: widget.store,
         spaceId: widget.space.id,
@@ -122,8 +122,8 @@ extension _FeedActionsExt on _SpaceFeedScreenState {
 
   Future<void> _deleteSpace() async {
     final l = context.l10n;
-    final ok = await showDialog<bool>(
-      context: context,
+    final ok = await showSpaceDialog<bool>(
+      context,
       builder: (ctx) => AlertDialog(
         title: Text(l.spacesDeleteTitle(_space.name)),
         content: Text(l.spacesDeleteBody),

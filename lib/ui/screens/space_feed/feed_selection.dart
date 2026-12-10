@@ -42,8 +42,8 @@ extension _FeedSelectionExt on _SpaceFeedScreenState {
         .length;
 
     final l = context.l10n;
-    final ok = await showDialog<bool>(
-      context: context,
+    final ok = await showSpaceDialog<bool>(
+      context,
       builder: (ctx) => AlertDialog(
         title: Text(l.feedDeleteSelectedTitle(selected.length)),
         content: Text(

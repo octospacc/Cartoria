@@ -97,6 +97,7 @@ extension _FeedNodeExt on _SpaceFeedScreenState {
       onEdit: () => _edit(post),
       onDelete: () => widget.store.deletePost(widget.space.id, post.id),
       onQuoteTap: (searchMode || _selectionMode) ? null : _handleQuoteTap,
+      onTagTap: (searchMode || _selectionMode) ? null : _openSearchWithTag,
       isHighlighted: _highlightedPostId == post.id,
       selectionMode: _selectionMode,
       isSelected: _selectedPostIds.contains(post.id),

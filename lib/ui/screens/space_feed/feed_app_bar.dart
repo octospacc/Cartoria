@@ -154,6 +154,27 @@ extension _FeedAppBarExt on _SpaceFeedScreenState {
     });
   }
 
+  /// Opens search pre-filtered to [tag]. Clears any previous query and
+  /// other filters so the result is unambiguous: "posts in this space
+  /// tagged #tag". If the user was already in search mode, this
+  /// replaces the current filter set rather than merging — the chip's
+  /// affordance is "show me this tag", and merging would silently add
+  /// constraints the user didn't ask for.
+  void _openSearchWithTag(String tag) {
+    _setStateSafe(() {
+      _searchCtrl.clear();
+      _searchTagFilter
+        ..clear()
+        ..add(tag);
+      _searchDateRange = null;
+      _searchKindFilter = null;
+      _searchActive = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchFocusNode.requestFocus();
+    });
+  }
+
   Future<void> _pickSearchDateRange() async {
     final picked = await showDateRangeCalendar(
       context,
@@ -260,15 +281,13 @@ class _SearchFilterBar extends StatelessWidget {
               const _ChipDivider(),
               const SizedBox(width: 8),
             ],
-            if (tagFilter.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: ActionChip(
-                  avatar: const Icon(Icons.filter_alt_off, size: 16),
-                  label: Text(l.searchFilterClearTags),
-                  onPressed: () => onTagsChanged({}),
-                ),
+            if (tagFilter.isNotEmpty) ...[
+              TextButton(
+                onPressed: () => onTagsChanged({}),
+                child: Text(l.searchFilterClearTags),
               ),
+              const SizedBox(width: 4),
+            ],
             for (final tag in sortedTags) ...[
               Padding(
                 padding: const EdgeInsets.only(right: 6),

@@ -25,7 +25,7 @@ const List<String> _kSpaceColorSwatches = [
 ///
 /// The dialog is wide enough to show ~11 icon chips per row at normal
 /// desktop widths and clamps to 90% of screen width on smaller devices.
-Future<({String name, String icon, String? colorHex})?> showSpaceDialog(
+Future<({String name, String icon, String? colorHex})?> showSpaceEditDialog(
   BuildContext context, {
   required String initialName,
   required String initialIcon,

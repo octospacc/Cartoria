@@ -12,6 +12,102 @@ const _codeClose = '\uE001';
 const _preOpen = '\uE002';
 const _preClose = '\uE003';
 
+class _HtmlBlock {
+  final String text;
+  final int blankLinesBefore;
+  const _HtmlBlock(this.text, {this.blankLinesBefore = 0});
+}
+
+List<dynamic> _convertHtmlBlocks(String html) {
+  final blocks = _splitTopLevelBlocks(html);
+  final result = <dynamic>[];
+  for (var i = 0; i < blocks.length; i++) {
+    final b = blocks[i];
+    if (b.text.isEmpty) continue;
+
+    for (var g = 0; g < b.blankLinesBefore; g++) {
+      result.addAll(_blankLineOp());
+    }
+
+    final isPre = b.text.toLowerCase().startsWith('<pre');
+    if (isPre) {
+      result.addAll(_preToDelta(b.text));
+    } else {
+      try {
+        final ops = HtmlToDelta().convert(b.text).toJson();
+        _stripTrailingEmptyNewlines(ops);
+        result.addAll(ops);
+      } catch (_) {}
+    }
+
+    if (!_endsWithNewline(result)) {
+      result.add({'insert': '\n'});
+    }
+  }
+  return result;
+}
+
+/// One visible blank line between blocks.
+///
+/// Quill's block renderer absorbs a plain `{insert: '\n'}` when it sits
+/// between two lines that share the same `code-block` attribute — the
+/// empty paragraph is treated as part of the surrounding code block
+/// rather than as its own paragraph, so the gap collapses visually. The
+/// fix is to include a zero-width space so the paragraph has non-empty
+/// content: the code-block attribute no longer applies, and the line
+/// renders as a normal paragraph break.
+///
+/// ZWSP is invisible, safe inside HTML, and round-trips cleanly through
+/// `quillToHtml` (which emits `<p>\u200B</p>`, then `_isEmptyParagraph`
+/// treats that as blank on reload).
+List<dynamic> _blankLineOp() {
+  return const [
+    {'insert': '\u200B'},
+    {'insert': '\n'},
+  ];
+}
+
+List<_HtmlBlock> _splitTopLevelBlocks(String html) {
+  final re = RegExp(
+    r'<(p|h[1-6]|blockquote|pre|ul|ol)\b[^>]*>[\s\S]*?</\1\s*>',
+    caseSensitive: false,
+  );
+  final blocks = <_HtmlBlock>[];
+  var cursor = 0;
+  for (final m in re.allMatches(html)) {
+    final gap = html.substring(cursor, m.start);
+    blocks.add(_HtmlBlock(
+      m.group(0)!,
+      blankLinesBefore: _countBlankLines(gap),
+    ));
+    cursor = m.end;
+  }
+  // Trailing gap — anything after the last match that isn't whitespace
+  // becomes its own block. Covers the "only `<ul>…</ul>`" case and any
+  // trailing content after the last matched block.
+  if (cursor < html.length) {
+    final raw = html.substring(cursor);
+    final trimmed = raw.trim();
+    if (trimmed.isNotEmpty) {
+      final lead = raw.substring(0, raw.indexOf(trimmed));
+      blocks.add(_HtmlBlock(
+        trimmed,
+        blankLinesBefore: _countBlankLines(lead),
+      ));
+    }
+  }
+  return blocks;
+}
+
+/// `""` → 0, `"\n"` → 0 (line ending), `"\n\n"` → 1 (blank line),
+/// `"\n\n\n"` → 2.
+int _countBlankLines(String gap) {
+  if (gap.isEmpty) return 0;
+  final normalized = gap.replaceAll('\r\n', '\n');
+  final n = '\n'.allMatches(normalized).length;
+  return n <= 1 ? 0 : n - 1;
+}
+
 QuillController quillFromHtml(String html) {
   if (html.trim().isEmpty) {
     return QuillController(
@@ -34,45 +130,6 @@ QuillController quillFromHtml(String html) {
       selection: const TextSelection.collapsed(offset: 0),
     );
   }
-}
-
-List<dynamic> _convertHtmlBlocks(String html) {
-  final blocks = _splitTopLevelBlocks(html);
-  final result = <dynamic>[];
-  for (var i = 0; i < blocks.length; i++) {
-    final block = blocks[i].trim();
-    if (block.isEmpty) continue;
-    final isPre = block.toLowerCase().startsWith('<pre');
-    final isEmptyPara = _isEmptyParagraph(block);
-
-    if (isPre) {
-      result.addAll(_preToDelta(block));
-    } else if (isEmptyPara) {
-      // A whole-block empty paragraph is a legitimate blank line
-      // (`<p><br></p>` between code blocks). Preserve it as a plain
-      // newline op so the editor still has a visible empty line.
-      result.add({'insert': '\n'});
-      continue;
-    } else {
-      try {
-        final ops = HtmlToDelta().convert(block).toJson();
-        _stripTrailingEmptyNewlines(ops);
-        result.addAll(ops);
-      } catch (_) {}
-    }
-
-    // Two adjacent `<pre>` blocks become one continuous code block
-    // unless we break them with a plain newline. Numbering otherwise
-    // continues across visually distinct blocks.
-    final nextIsPre = i < blocks.length - 1 &&
-        blocks[i + 1].trim().toLowerCase().startsWith('<pre');
-    if (isPre && nextIsPre) {
-      result.add({'insert': '\n'});
-    } else if (i < blocks.length - 1 && !_endsWithNewline(result)) {
-      result.add({'insert': '\n'});
-    }
-  }
-  return result;
 }
 
 bool _isEmptyParagraph(String block) {
@@ -174,28 +231,6 @@ bool _endsWithNewline(List<dynamic> ops) {
   if (last is! Map) return false;
   final ins = last['insert'];
   return ins is String && ins.endsWith('\n');
-}
-
-List<String> _splitTopLevelBlocks(String html) {
-  final re = RegExp(
-    r'<(p|h[1-6]|blockquote|pre)\b[^>]*>[\s\S]*?</\1\s*>',
-    caseSensitive: false,
-  );
-  final blocks = <String>[];
-  var cursor = 0;
-  for (final m in re.allMatches(html)) {
-    if (m.start > cursor) {
-      final gap = html.substring(cursor, m.start).trim();
-      if (gap.isNotEmpty) blocks.add(gap);
-    }
-    blocks.add(m.group(0)!);
-    cursor = m.end;
-  }
-  if (cursor < html.length) {
-    final trailing = html.substring(cursor).trim();
-    if (trailing.isNotEmpty) blocks.add(trailing);
-  }
-  return blocks;
 }
 
 void _stripTrailingEmptyNewlines(List<dynamic> ops) {

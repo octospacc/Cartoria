@@ -10,6 +10,7 @@ import '../../platform/clipboard_files.dart';
 import '../../platform/file_save.dart';
 import '../../util/file_category.dart';
 import '../../util/search_filter.dart';
+import '../../util/space_theme.dart';
 import '../widgets/date_range_calendar.dart';
 import '../widgets/escape_back.dart';
 import '../widgets/file_thumbnail.dart';
@@ -156,151 +157,184 @@ class _DriveScreenState extends State<DriveScreen> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final theme = Theme.of(context);
-    return EscapeBack(
-        onEscape: _selectionMode || _searchActive
-            ? () {
-                if (_selectionMode) {
-                  _exitSelectionMode();
-                } else {
-                  setState(() {
-                    _searchCtrl.clear();
-                    _searchActive = false;
-                    _searchDateRange = null;
-                  });
-                }
-              }
-            : null,
-        child: AnimatedBuilder(
-          animation: widget.store,
-          builder: (context, _) {
-            final allFiles = widget.store.filesForSpace(widget.space.id);
-            final offloadedIds = widget.store.offloadedFileIds(widget.space.id);
-            final used = widget.store.usedFileIds(widget.space.id);
+    return AnimatedBuilder(
+        animation: widget.store,
+        builder: (context, _) {
+          final baseTheme = Theme.of(context);
+          final themed = spaceThemeFor(baseTheme, _space.colorHex);
+          return Theme(
+              data: themed,
+              child: EscapeBack(
+                  onEscape: _selectionMode || _searchActive
+                      ? () {
+                          if (_selectionMode) {
+                            _exitSelectionMode();
+                          } else {
+                            setState(() {
+                              _searchCtrl.clear();
+                              _searchActive = false;
+                              _searchDateRange = null;
+                            });
+                          }
+                        }
+                      : null,
+                  child: AnimatedBuilder(
+                    animation: widget.store,
+                    builder: (context, _) {
+                      final allFiles =
+                          widget.store.filesForSpace(widget.space.id);
+                      final offloadedIds =
+                          widget.store.offloadedFileIds(widget.space.id);
+                      final used = widget.store.usedFileIds(widget.space.id);
 
-            final query = _searchActive ? _searchCtrl.text.trim() : '';
-            var files = query.isEmpty
-                ? allFiles
-                : allFiles
-                    .where((f) =>
-                        f.name.toLowerCase().contains(query.toLowerCase()))
-                    .toList();
-            if (_searchDateRange != null) {
-              files = files.where((f) {
-                final created = f.createdAt.toLocal();
-                final start = DateTime(_searchDateRange!.start.year,
-                    _searchDateRange!.start.month,
-                    _searchDateRange!.start.day);
-                final end = DateTime(_searchDateRange!.end.year,
-                    _searchDateRange!.end.month,
-                    _searchDateRange!.end.day, 23, 59, 59, 999);
-                return !created.isBefore(start) &&
-                    !created.isAfter(end);
-              }).toList();
-            }
-            files = files.where((f) {
-              switch (_searchFilter) {
-                case _DriveSearchFilter.all:
-                  return true;
-                case _DriveSearchFilter.unused:
-                  return !used.contains(f.id);
-                case _DriveSearchFilter.local:
-                  return !offloadedIds.contains(f.id) && !f.isMissing;
-                case _DriveSearchFilter.offloaded:
-                  return offloadedIds.contains(f.id);
-              }
-            }).toList();
+                      final query =
+                          _searchActive ? _searchCtrl.text.trim() : '';
+                      var files = query.isEmpty
+                          ? allFiles
+                          : allFiles
+                              .where((f) => f.name
+                                  .toLowerCase()
+                                  .contains(query.toLowerCase()))
+                              .toList();
+                      if (_searchDateRange != null) {
+                        files = files.where((f) {
+                          final created = f.createdAt.toLocal();
+                          final start = DateTime(
+                              _searchDateRange!.start.year,
+                              _searchDateRange!.start.month,
+                              _searchDateRange!.start.day);
+                          final end = DateTime(
+                              _searchDateRange!.end.year,
+                              _searchDateRange!.end.month,
+                              _searchDateRange!.end.day,
+                              23,
+                              59,
+                              59,
+                              999);
+                          return !created.isBefore(start) &&
+                              !created.isAfter(end);
+                        }).toList();
+                      }
+                      files = files.where((f) {
+                        switch (_searchFilter) {
+                          case _DriveSearchFilter.all:
+                            return true;
+                          case _DriveSearchFilter.unused:
+                            return !used.contains(f.id);
+                          case _DriveSearchFilter.local:
+                            return !offloadedIds.contains(f.id) && !f.isMissing;
+                          case _DriveSearchFilter.offloaded:
+                            return offloadedIds.contains(f.id);
+                        }
+                      }).toList();
 
-            final offloadedCount =
-                files.where((f) => offloadedIds.contains(f.id)).length;
-            final unusedCount = files.where((f) => !used.contains(f.id)).length;
+                      final offloadedCount = files
+                          .where((f) => offloadedIds.contains(f.id))
+                          .length;
+                      final unusedCount =
+                          files.where((f) => !used.contains(f.id)).length;
 
-            return Scaffold(
-              appBar:
-                  _buildAppBar(context, allFiles, used, files.length, query),
-              body: allFiles.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Text(
-                          l.driveEmptyState,
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    )
-                  : files.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Text(
-                              l.driveNoMatch(query),
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodyMedium,
-                            ),
-                          ),
-                        )
-                      : Column(
-                          children: [
-                            Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 16, vertical: 8),
-                              color: theme.colorScheme.surfaceContainerHighest,
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    _searchActive
-                                        ? Icons.search
-                                        : Icons.folder_outlined,
-                                    size: 14,
-                                    color: theme.colorScheme.onSurfaceVariant,
+                      return Scaffold(
+                        appBar: _buildAppBar(
+                            context, allFiles, used, files.length, query),
+                        body: allFiles.isEmpty
+                            ? Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Text(
+                                    l.driveEmptyState,
+                                    textAlign: TextAlign.center,
                                   ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      _driveSummary(
-                                          l, files.length, offloadedCount, unusedCount),
-                                      style: theme.textTheme.bodySmall,
-                                    ),
-                                  ),
-                                if (_searchDateRange != null)
-                                  Padding(
-                                    padding: const EdgeInsets.only(left: 8),
-                                    child: Chip(
-                                      avatar: const Icon(
-                                          Icons.date_range, size: 14),
-                                      label: Text(
-                                        '${_fmtDate(_searchDateRange!.start)}'
-                                        ' – '
-                                        '${_fmtDate(_searchDateRange!.end)}',
-                                        style: theme.textTheme.labelSmall,
+                                ),
+                              )
+                            : files.isEmpty
+                                ? Center(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(24),
+                                      child: Text(
+                                        l.driveNoMatch(query),
+                                        textAlign: TextAlign.center,
+                                        style: theme.textTheme.bodyMedium,
                                       ),
-                                      onDeleted: () => setState(
-                                          () => _searchDateRange = null),
-                                      visualDensity:
-                                          VisualDensity.compact,
-                                      materialTapTargetSize:
-                                          MaterialTapTargetSize.shrinkWrap,
                                     ),
+                                  )
+                                : Column(
+                                    children: [
+                                      Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 16, vertical: 8),
+                                        color: theme.colorScheme
+                                            .surfaceContainerHighest,
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              _searchActive
+                                                  ? Icons.search
+                                                  : Icons.folder_outlined,
+                                              size: 14,
+                                              color: theme
+                                                  .colorScheme.onSurfaceVariant,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Expanded(
+                                              child: Text(
+                                                _driveSummary(
+                                                    l,
+                                                    files.length,
+                                                    offloadedCount,
+                                                    unusedCount),
+                                                style:
+                                                    theme.textTheme.bodySmall,
+                                              ),
+                                            ),
+                                            if (_searchDateRange != null)
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                    left: 8),
+                                                child: Chip(
+                                                  avatar: const Icon(
+                                                      Icons.date_range,
+                                                      size: 14),
+                                                  label: Text(
+                                                    '${_fmtDate(_searchDateRange!.start)}'
+                                                    ' – '
+                                                    '${_fmtDate(_searchDateRange!.end)}',
+                                                    style: theme
+                                                        .textTheme.labelSmall,
+                                                  ),
+                                                  onDeleted: () => setState(
+                                                      () => _searchDateRange =
+                                                          null),
+                                                  visualDensity:
+                                                      VisualDensity.compact,
+                                                  materialTapTargetSize:
+                                                      MaterialTapTargetSize
+                                                          .shrinkWrap,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: _grid
+                                            ? _buildGrid(
+                                                files, offloadedIds, used)
+                                            : _buildList(
+                                                files, offloadedIds, used),
+                                      ),
+                                    ],
                                   ),
-                                ],
+                        floatingActionButton: _selectionMode
+                            ? null
+                            : FloatingActionButton(
+                                onPressed: () => _upload(context),
+                                child: const Icon(Icons.add),
                               ),
-                            ),
-                            Expanded(
-                              child: _grid
-                                  ? _buildGrid(files, offloadedIds, used)
-                                  : _buildList(files, offloadedIds, used),
-                            ),
-                          ],
-                        ),
-              floatingActionButton: _selectionMode
-                  ? null
-                  : FloatingActionButton(
-                      onPressed: () => _upload(context),
-                      child: const Icon(Icons.add),
-                    ),
-            );
-          },
-        ));
+                      );
+                    },
+                  )));
+        });
   }
 
   String _driveSummary(
@@ -370,8 +404,7 @@ class _DriveScreenState extends State<DriveScreen> {
           onTap: _selectionMode
               ? () => _toggleSelection(f.id)
               : () => _openViewer(f),
-          onLongPress:
-              _selectionMode ? null : () => _enterSelectionMode(f.id),
+          onLongPress: _selectionMode ? null : () => _enterSelectionMode(f.id),
           onMenuAction: (v) => _handleMenu(v, f),
         );
       },
@@ -704,8 +737,7 @@ class _DriveScreenState extends State<DriveScreen> {
                       child: ChoiceChip(
                         label: Text(_filterLabel(f, l)),
                         selected: _searchFilter == f,
-                        onSelected: (_) =>
-                            setState(() => _searchFilter = f),
+                        onSelected: (_) => setState(() => _searchFilter = f),
                       ),
                     ),
                   ],
@@ -726,11 +758,11 @@ class _DriveScreenState extends State<DriveScreen> {
           onPressed: allFiles.isEmpty
               ? null
               : () {
-                      setState(() => _searchActive = true);
-                      WidgetsBinding.instance.addPostFrameCallback((_) {
-                        if (mounted) _searchFocusNode.requestFocus();
-                      });
-                    },
+                  setState(() => _searchActive = true);
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted) _searchFocusNode.requestFocus();
+                  });
+                },
         ),
         IconButton(
           icon: const Icon(Icons.content_paste),

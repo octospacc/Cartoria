@@ -202,8 +202,8 @@ extension _FeedComposeExt on _SpaceFeedScreenState {
   }
 
   Future<void> _reply(Post parent) async {
-    final result = await showModalBottomSheet<ComposerResult>(
-      context: context,
+    final result = await showSpaceSheet<ComposerResult>(
+      context,
       isScrollControlled: true,
       builder: (_) => ComposerSheet(
         store: widget.store,
@@ -255,8 +255,8 @@ extension _FeedComposeExt on _SpaceFeedScreenState {
   }
 
   Future<void> _quote(Post post) async {
-    final result = await showModalBottomSheet<ComposerResult>(
-      context: context,
+    final result = await showSpaceSheet<ComposerResult>(
+      context,
       isScrollControlled: true,
       builder: (_) => ComposerSheet(
         store: widget.store,
@@ -329,8 +329,8 @@ extension _FeedComposeExt on _SpaceFeedScreenState {
   }
 
   Future<void> _edit(Post post) async {
-    final result = await showModalBottomSheet<ComposerResult>(
-      context: context,
+    final result = await showSpaceSheet<ComposerResult>(
+      context,
       isScrollControlled: true,
       builder: (_) => ComposerSheet(
         store: widget.store,

@@ -61,8 +61,8 @@ class _DateRangeCalendarState extends State<_DateRangeCalendar> {
     final oldest = DateTime(now.year, now.month - _monthsBefore, 1);
     _anchor = DateTime(oldest.year, oldest.month, 1);
     final nowMonth = DateTime(now.year, now.month, 1);
-    _initialIndex = (nowMonth.year - _anchor.year) * 12 +
-        (nowMonth.month - _anchor.month);
+    _initialIndex =
+        (nowMonth.year - _anchor.year) * 12 + (nowMonth.month - _anchor.month);
     _itemCount = _monthsBefore + _monthsAfter + 1;
     _thumbByDay = _computeThumbnails();
   }
@@ -124,11 +124,9 @@ class _DateRangeCalendarState extends State<_DateRangeCalendar> {
 
     String headerText = 'Select a range';
     if (_pendingStart != null) {
-      headerText =
-          '${DateFormat.yMMMMd(locale).format(_pendingStart!)} – …';
+      headerText = '${DateFormat.yMMMMd(locale).format(_pendingStart!)} – …';
     } else if (_range != null) {
-      headerText =
-          '${DateFormat.yMMMMd(locale).format(_range!.start)} – '
+      headerText = '${DateFormat.yMMMMd(locale).format(_range!.start)} – '
           '${DateFormat.yMMMMd(locale).format(_range!.end)}';
     }
 
@@ -272,8 +270,7 @@ class _MonthBlock extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding:
-                const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
             child: Text(monthLabel, style: theme.textTheme.titleSmall),
           ),
           for (var row = 0; row < rowCount; row++)
@@ -351,11 +348,10 @@ class _MonthBlock extends StatelessWidget {
         bandLastCol != null &&
         (startInRow || endInRow || bandFirstCol != bandLastCol)) {
       final leftEdge = bandFirstCol * cellW + (startInRow ? cellW / 2 : 0);
-      final rightEdge =
-          (bandLastCol + 1) * cellW - (endInRow ? cellW / 2 : 0);
+      final rightEdge = (bandLastCol + 1) * cellW - (endInRow ? cellW / 2 : 0);
       final bandWidth = rightEdge - leftEdge;
       if (bandWidth > 0.5) {
-        final bandHeight = cellW * 0.78;
+        final bandHeight = cellW * 0.82;
         content = Stack(
           children: [
             Positioned(
@@ -368,9 +364,8 @@ class _MonthBlock extends StatelessWidget {
                   color: theme.colorScheme.primaryContainer,
                   borderRadius: BorderRadius.circular(bandHeight / 2),
                   border: Border.all(
-                    color: theme.colorScheme.primary
-                        .withValues(alpha: 0.35),
-                    width: 1,
+                    color: theme.colorScheme.primary,
+                    width: 2,
                   ),
                 ),
               ),
@@ -405,17 +400,15 @@ class _DayCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isEndpoint = (range != null &&
-            (same(day, range!.start) || same(day, range!.end))) ||
-        (pendingStart != null && same(day, pendingStart!));
+    final isEndpoint =
+        (range != null && (same(day, range!.start) || same(day, range!.end))) ||
+            (pendingStart != null && same(day, pendingStart!));
 
     return FutureBuilder<Uint8List?>(
       future: thumbFuture,
       builder: (context, snap) {
         final thumb = snap.data;
-        final bg = isEndpoint
-            ? theme.colorScheme.primary
-            : Colors.transparent;
+        final bg = isEndpoint ? theme.colorScheme.primary : Colors.transparent;
         final baseFg = isEndpoint
             ? theme.colorScheme.onPrimary
             : theme.colorScheme.onSurface;
@@ -425,8 +418,7 @@ class _DayCell extends StatelessWidget {
             '${day.day}',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: thumb != null && !isEndpoint ? Colors.white : baseFg,
-              fontWeight:
-                  isEndpoint ? FontWeight.w600 : FontWeight.w400,
+              fontWeight: isEndpoint ? FontWeight.w600 : FontWeight.w400,
             ),
           ),
         );

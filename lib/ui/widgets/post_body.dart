@@ -11,6 +11,7 @@ import 'package:flutter_highlight/flutter_highlight.dart';
 import 'package:flutter_highlight/themes/atom-one-dark.dart';
 import 'package:flutter_highlight/themes/atom-one-light.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:highlight/highlight.dart' as hl;
 
 import '../../util/contrast.dart';
 import '../../util/editor_colors.dart';
@@ -465,33 +466,16 @@ class _PostBodyTextState extends State<PostBodyText> {
     final language = _codeLanguage(pre);
     final lines = source.split('\n');
 
-    Widget codeContent;
-    if (language == null) {
-      codeContent = Text(
-        source,
-        style: const TextStyle(
-          fontFamily: 'monospace',
-          fontSize: 13,
-          height: 1.4,
-        ),
-      );
-    } else {
-      codeContent = HighlightView(
-        source,
-        language: language,
-        theme: _codeTheme(theme, source, language),
-        padding: EdgeInsets.zero,
-        textStyle: const TextStyle(
-          fontFamily: 'monospace',
-          fontSize: 13,
-          height: 1.4,
-        ),
-      );
-    }
+    final codeStyle = TextStyle(
+      fontFamily: 'monospace',
+      fontSize: 13,
+      height: 1.4,
+      color: theme.colorScheme.onSurface,
+    );
 
-    // Line numbers only for language-tagged blocks. A plain block
-    // (no `language-X` class) is treated as preformatted text and
-    // left unnumbered — matches the composer's convention.
+    // Line-number column: plain Text, inside the disabled container
+    // below — not reachable from the outer SelectionArea, so not
+    // selectable.
     final Widget? lineNumbers = language == null
         ? null
         : Column(
@@ -514,6 +498,7 @@ class _PostBodyTextState extends State<PostBodyText> {
             ],
           );
 
+    // Language label: plain Text, same exclusion.
     final Widget? label = language == null
         ? null
         : Align(
@@ -537,38 +522,87 @@ class _PostBodyTextState extends State<PostBodyText> {
             ),
           );
 
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (label != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-              child: label,
-            ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (lineNumbers != null) lineNumbers,
-                  codeContent,
-                ],
-              ),
-            ),
-          ),
-        ],
+    // Code text: SelectableText, giving its own selection scope
+    // independent of the outer SelectionArea.
+    final Widget codeWidget = SelectableText.rich(
+      TextSpan(
+        style: codeStyle,
+        children: _buildCodeSpans(source, language, theme),
       ),
     );
+
+    // `SelectionContainer.disabled` excludes this whole subtree from
+    // the enclosing `SelectionArea` (which lives at the feed level).
+    // Without it, the SelectableText and the enclosing SelectionArea
+    // fight over gesture handling and neither wins cleanly.
+    return SelectionContainer.disabled(
+      child: Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 8),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (label != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                child: label,
+              ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (lineNumbers != null) lineNumbers,
+                    codeWidget,
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<InlineSpan> _buildCodeSpans(
+    String source,
+    String? language,
+    ThemeData theme,
+  ) {
+    if (language == null) return [TextSpan(text: source)];
+    try {
+      final result = hl.highlight.parse(source, language: language);
+      final nodes = result.nodes;
+      if (nodes == null) return [TextSpan(text: source)];
+      return _convertNodes(nodes, _codeTheme(theme, source, language));
+    } catch (_) {
+      return [TextSpan(text: source)];
+    }
+  }
+
+  List<InlineSpan> _convertNodes(
+    List<hl.Node> nodes,
+    Map<String, TextStyle> themeMap,
+  ) {
+    final spans = <InlineSpan>[];
+    for (final node in nodes) {
+      if (node.value != null) {
+        final cls = node.className;
+        final style = cls != null ? themeMap[cls] : null;
+        spans.add(TextSpan(text: node.value, style: style));
+      } else if (node.children != null) {
+        spans.addAll(_convertNodes(node.children!, themeMap));
+      }
+    }
+    return spans;
   }
 
   /// Extracts the language identifier from a fenced code block.
@@ -579,7 +613,18 @@ class _PostBodyTextState extends State<PostBodyText> {
   /// Handles all three; returns null when the fence had no info string.
   String? _codeLanguage(dom.Element pre) {
     final code = pre.querySelector('code');
-    final cls = '${code?.attributes['class'] ?? ''} ${pre.attributes['class'] ?? ''}';
+    // Preference order: explicit `data-language` on <pre> (flutter_quill
+    // emits this form), then on <code>, then `class="language-X"`.
+    final preData = pre.attributes['data-language'];
+    if (preData != null && preData.isNotEmpty) {
+      return preData.toLowerCase();
+    }
+    final codeData = code?.attributes['data-language'];
+    if (codeData != null && codeData.isNotEmpty) {
+      return codeData.toLowerCase();
+    }
+    final cls = '${code?.attributes['class'] ?? ''} '
+        '${pre.attributes['class'] ?? ''}';
     final m = RegExp(r'(?:language|lang)-([A-Za-z0-9_+#-]+)').firstMatch(cls);
     return m?.group(1)?.toLowerCase();
   }
