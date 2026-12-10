@@ -463,6 +463,79 @@ class _PostBodyTextState extends State<PostBodyText> {
     final code = pre.querySelector('code') ?? pre;
     final source = code.text.trimRight();
     final language = _codeLanguage(pre);
+    final lines = source.split('\n');
+
+    Widget codeContent;
+    if (language == null) {
+      codeContent = Text(
+        source,
+        style: const TextStyle(
+          fontFamily: 'monospace',
+          fontSize: 13,
+          height: 1.4,
+        ),
+      );
+    } else {
+      codeContent = HighlightView(
+        source,
+        language: language,
+        theme: _codeTheme(theme, source, language),
+        padding: EdgeInsets.zero,
+        textStyle: const TextStyle(
+          fontFamily: 'monospace',
+          fontSize: 13,
+          height: 1.4,
+        ),
+      );
+    }
+
+    // Line numbers only for language-tagged blocks. A plain block
+    // (no `language-X` class) is treated as preformatted text and
+    // left unnumbered — matches the composer's convention.
+    final Widget? lineNumbers = language == null
+        ? null
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (var i = 0; i < lines.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: Text(
+                    '${i + 1}',
+                    style: TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 13,
+                      height: 1.4,
+                      color: theme.colorScheme.onSurfaceVariant
+                          .withValues(alpha: 0.5),
+                    ),
+                  ),
+                ),
+            ],
+          );
+
+    final Widget? label = language == null
+        ? null
+        : Align(
+            alignment: Alignment.centerRight,
+            child: Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainer,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                language,
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 10,
+                  color: theme.colorScheme.onSurfaceVariant,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ),
+          );
 
     return Container(
       width: double.infinity,
@@ -472,39 +545,28 @@ class _PostBodyTextState extends State<PostBodyText> {
         borderRadius: BorderRadius.circular(6),
       ),
       clipBehavior: Clip.antiAlias,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 0),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: language == null
-                ? Text(
-                    source,
-                    style: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 13,
-                      height: 1.4,
-                    ),
-                  )
-                : HighlightView(
-                    source,
-                    language: language,
-                    // Strip the highlight theme's background and set the
-                    // foreground from the app's palette: the syntax colours
-                    // come from the theme, the container and text colour
-                    // from the app. Keeps light/dark consistent with the
-                    // rest of the post body.
-                    theme: _codeTheme(theme, source, language),
-                    padding: EdgeInsets.zero,
-                    textStyle: const TextStyle(
-                      fontFamily: 'monospace',
-                      fontSize: 13,
-                      height: 1.4,
-                    ),
-                  ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (label != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+              child: label,
+            ),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (lineNumbers != null) lineNumbers,
+                  codeContent,
+                ],
+              ),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

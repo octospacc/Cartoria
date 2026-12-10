@@ -56,6 +56,7 @@
   "spaceDialogNewTitle": "New space",
   "spaceDialogEditTitle": "Edit space",
   "spaceDialogNameLabel": "Name",
+  "spaceColorDefault": "Default (theme accent)",
 
   "settingsTitle": "Settings",
   "settingsLanguageSection": "LANGUAGE",
@@ -1076,6 +1077,11 @@
   "searchFilterActive": "{count} active filters",
   "searchFilterAll": "All",
   "searchFilterDateAny": "Any date",
+  "searchFilterClearTags": "Clear tags",
+
+  "driveFilterUnused": "Unused",
+  "driveFilterLocal": "Local",
+  "driveFilterOffloaded": "Offloaded",
 
   "globalSearchTooltip": "Search all spaces",
   "globalSearchHint": "Search across all spaces…",

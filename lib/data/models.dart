@@ -8,12 +8,30 @@ class Space {
   final String icon;
   final DateTime createdAt;
 
+  /// Optional per-space accent color as `#RRGGBB`. Null means "use the
+  /// app's default seed colour".
+  final String? colorHex;
+
   const Space({
     required this.id,
     required this.name,
     required this.icon,
     required this.createdAt,
+    this.colorHex,
   });
+
+  Space copyWith({
+    String? name,
+    String? icon,
+    String? colorHex,
+  }) =>
+      Space(
+        id: id,
+        name: name ?? this.name,
+        icon: icon ?? this.icon,
+        createdAt: createdAt,
+        colorHex: colorHex ?? this.colorHex,
+      );
 }
 
 /// A quote of a post from another account (not in this vault).

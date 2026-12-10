@@ -41,6 +41,7 @@
   "spaceDialogNewTitle": "Nuovo spazio",
   "spaceDialogEditTitle": "Modifica spazio",
   "spaceDialogNameLabel": "Nome",
+  "spaceColorDefault": "Predefinito (tema)",
 
   "settingsTitle": "Impostazioni",
   "settingsLanguageSection": "LINGUA",
@@ -628,6 +629,11 @@
   "searchFilterActive": "{count} filtri attivi",
   "searchFilterAll": "Tutti",
   "searchFilterDateAny": "Qualsiasi data",
+  "searchFilterClearTags": "Rimuovi tag",
+
+  "driveFilterUnused": "Non usati",
+  "driveFilterLocal": "Locali",
+  "driveFilterOffloaded": "Offloadati",
 
   "globalSearchTooltip": "Cerca in tutti gli spazi",
   "globalSearchHint": "Cerca in tutti gli spazi…",

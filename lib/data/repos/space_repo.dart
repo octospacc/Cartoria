@@ -44,7 +44,11 @@ class SpaceRepository {
     return result;
   }
 
-  Future<Space> create({required String name, String icon = '📓'}) async {
+  Future<Space> create({
+    required String name,
+    String icon = '📓',
+    String? colorHex,
+  }) async {
     final id = const Uuid().v7();
     final now = DateTime.now().toUtc();
     final dir = p.join(vaultPath, id);
@@ -58,9 +62,16 @@ class SpaceRepository {
       'name': name,
       'icon': icon,
       'created': now.toIso8601String(),
+      if (colorHex != null && colorHex.isNotEmpty) 'color': colorHex,
     };
     await fs.file(p.join(dir, 'space.json')).writeAsString(prettyJson(meta));
-    return Space(id: id, name: name, icon: icon, createdAt: now);
+    return Space(
+      id: id,
+      name: name,
+      icon: icon,
+      createdAt: now,
+      colorHex: colorHex,
+    );
   }
 
   /// Rewrites `space.json` with new [name] and [icon], preserving the
@@ -70,6 +81,7 @@ class SpaceRepository {
     required String spaceId,
     required String name,
     required String icon,
+    String? colorHex,
   }) async {
     final dir = p.join(vaultPath, spaceId);
     final existing = await _readMeta(spaceId);
@@ -83,6 +95,7 @@ class SpaceRepository {
       'name': name,
       'icon': icon,
       'created': createdAt.toIso8601String(),
+      if (colorHex != null && colorHex.isNotEmpty) 'color': colorHex,
     };
     await fs.directory(dir).create(recursive: true);
     await fs
@@ -103,6 +116,7 @@ class SpaceRepository {
       name: name,
       icon: icon,
       createdAt: createdAt,
+      colorHex: colorHex,
     );
   }
 
@@ -178,6 +192,7 @@ class SpaceRepository {
       name: (meta['name'] as String?) ?? id,
       icon: (meta['icon'] as String?) ?? '📓',
       createdAt: DateTime.parse(meta['created'] as String),
+      colorHex: meta['color'] as String?,
     );
   }
 

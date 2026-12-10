@@ -200,10 +200,19 @@ class _SearchFilterBar extends StatelessWidget {
     final l = context.l10n;
 
     final allTags = <String>{};
+    final tagCounts = <String, int>{};
     for (final p in store.postsForSpace(space.id)) {
-      allTags.addAll(p.tags);
+      for (final t in p.tags) {
+        allTags.add(t);
+        tagCounts[t] = (tagCounts[t] ?? 0) + 1;
+      }
     }
-    final sortedTags = allTags.toList()..sort();
+    final sortedTags = allTags.toList()
+      ..sort((a, b) {
+        final cmp =
+            (tagCounts[b] ?? 0).compareTo(tagCounts[a] ?? 0);
+        return cmp != 0 ? cmp : a.compareTo(b);
+      });
     final anyFilter = kindFilter != null ||
         tagFilter.isNotEmpty ||
         dateRange != null;
@@ -251,11 +260,20 @@ class _SearchFilterBar extends StatelessWidget {
               const _ChipDivider(),
               const SizedBox(width: 8),
             ],
+            if (tagFilter.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ActionChip(
+                  avatar: const Icon(Icons.filter_alt_off, size: 16),
+                  label: Text(l.searchFilterClearTags),
+                  onPressed: () => onTagsChanged({}),
+                ),
+              ),
             for (final tag in sortedTags) ...[
               Padding(
                 padding: const EdgeInsets.only(right: 6),
                 child: FilterChip(
-                  label: Text('#$tag'),
+                  label: Text('#$tag (${tagCounts[tag]})'),
                   selected: tagFilter.contains(tag),
                   onSelected: (v) {
                     final next = {...tagFilter};

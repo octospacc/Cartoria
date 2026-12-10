@@ -158,6 +158,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spaceDialogNameLabel => 'Name';
 
   @override
+  String get spaceColorDefault => 'Default (theme accent)';
+
+  @override
   String get settingsTitle => 'Settings';
 
   @override
@@ -2377,6 +2380,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get searchFilterDateAny => 'Any date';
+
+  @override
+  String get searchFilterClearTags => 'Clear tags';
+
+  @override
+  String get driveFilterUnused => 'Unused';
+
+  @override
+  String get driveFilterLocal => 'Local';
+
+  @override
+  String get driveFilterOffloaded => 'Offloaded';
 
   @override
   String get globalSearchTooltip => 'Search all spaces';

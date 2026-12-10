@@ -38,18 +38,21 @@ QuillController quillFromHtml(String html) {
 
 List<dynamic> _convertHtmlBlocks(String html) {
   final blocks = _splitTopLevelBlocks(html);
-  if (blocks.length <= 1 && !html.toLowerCase().contains('<pre')) {
-    final ops = HtmlToDelta().convert(html).toJson();
-    _stripTrailingEmptyNewlines(ops);
-    if (!_endsWithNewline(ops)) ops.add({'insert': '\n'});
-    return ops;
-  }
   final result = <dynamic>[];
   for (var i = 0; i < blocks.length; i++) {
     final block = blocks[i].trim();
     if (block.isEmpty) continue;
-    if (block.toLowerCase().startsWith('<pre')) {
+    final isPre = block.toLowerCase().startsWith('<pre');
+    final isEmptyPara = _isEmptyParagraph(block);
+
+    if (isPre) {
       result.addAll(_preToDelta(block));
+    } else if (isEmptyPara) {
+      // A whole-block empty paragraph is a legitimate blank line
+      // (`<p><br></p>` between code blocks). Preserve it as a plain
+      // newline op so the editor still has a visible empty line.
+      result.add({'insert': '\n'});
+      continue;
     } else {
       try {
         final ops = HtmlToDelta().convert(block).toJson();
@@ -57,11 +60,33 @@ List<dynamic> _convertHtmlBlocks(String html) {
         result.addAll(ops);
       } catch (_) {}
     }
-    if (i < blocks.length - 1 && !_endsWithNewline(result)) {
+
+    // Two adjacent `<pre>` blocks become one continuous code block
+    // unless we break them with a plain newline. Numbering otherwise
+    // continues across visually distinct blocks.
+    final nextIsPre = i < blocks.length - 1 &&
+        blocks[i + 1].trim().toLowerCase().startsWith('<pre');
+    if (isPre && nextIsPre) {
+      result.add({'insert': '\n'});
+    } else if (i < blocks.length - 1 && !_endsWithNewline(result)) {
       result.add({'insert': '\n'});
     }
   }
   return result;
+}
+
+bool _isEmptyParagraph(String block) {
+  final lower = block.toLowerCase();
+  if (!lower.startsWith('<p')) return false;
+  final inner = lower
+      .replaceFirst(RegExp(r'^<p\b[^>]*>'), '')
+      .replaceFirst(RegExp(r'</p\s*>$'), '');
+  final stripped = inner
+      .replaceAll(RegExp(r'<br\s*/?>'), '')
+      .replaceAll('&nbsp;', '')
+      .replaceAll(' ', '')
+      .trim();
+  return stripped.isEmpty;
 }
 
 /// `<pre>line1\nline2</pre>` → per-line ops, each terminated by a

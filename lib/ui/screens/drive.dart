@@ -19,6 +19,8 @@ import 'drive/file_viewer.dart';
 part 'drive/drive_grid_tile.dart';
 part 'drive/drive_list_tile.dart';
 
+enum _DriveSearchFilter { all, unused, local, offloaded }
+
 class DriveScreen extends StatefulWidget {
   final VaultStore store;
   final Space space;
@@ -47,6 +49,8 @@ class _DriveScreenState extends State<DriveScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
 
   final _searchFocusNode = FocusNode();
+
+  _DriveSearchFilter _searchFilter = _DriveSearchFilter.all;
 
   @override
   void dispose() {
@@ -184,13 +188,27 @@ class _DriveScreenState extends State<DriveScreen> {
               files = files.where((f) {
                 final created = f.createdAt.toLocal();
                 final start = DateTime(_searchDateRange!.start.year,
-                    _searchDateRange!.start.month, _searchDateRange!.start.day);
+                    _searchDateRange!.start.month,
+                    _searchDateRange!.start.day);
                 final end = DateTime(_searchDateRange!.end.year,
-                    _searchDateRange!.end.month, _searchDateRange!.end.day,
-                    23, 59, 59, 999);
-                return !created.isBefore(start) && !created.isAfter(end);
+                    _searchDateRange!.end.month,
+                    _searchDateRange!.end.day, 23, 59, 59, 999);
+                return !created.isBefore(start) &&
+                    !created.isAfter(end);
               }).toList();
             }
+            files = files.where((f) {
+              switch (_searchFilter) {
+                case _DriveSearchFilter.all:
+                  return true;
+                case _DriveSearchFilter.unused:
+                  return !used.contains(f.id);
+                case _DriveSearchFilter.local:
+                  return !offloadedIds.contains(f.id) && !f.isMissing;
+                case _DriveSearchFilter.offloaded:
+                  return offloadedIds.contains(f.id);
+              }
+            }).toList();
 
             final offloadedCount =
                 files.where((f) => offloadedIds.contains(f.id)).length;
@@ -637,6 +655,7 @@ class _DriveScreenState extends State<DriveScreen> {
             _searchCtrl.clear();
             _searchActive = false;
             _searchDateRange = null;
+            _searchFilter = _DriveSearchFilter.all;
           }),
         ),
         title: TextField(
@@ -667,6 +686,34 @@ class _DriveScreenState extends State<DriveScreen> {
             onPressed: () => _pickSearchDateRange(context),
           ),
         ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(44),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainer,
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final f in _DriveSearchFilter.values) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text(_filterLabel(f, l)),
+                        selected: _searchFilter == f,
+                        onSelected: (_) =>
+                            setState(() => _searchFilter = f),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
       );
     }
 
@@ -731,4 +778,17 @@ class _DriveScreenState extends State<DriveScreen> {
 
   String _fmtDate(DateTime d) =>
       '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  String _filterLabel(_DriveSearchFilter f, AppLocalizations l) {
+    switch (f) {
+      case _DriveSearchFilter.all:
+        return l.searchFilterAll;
+      case _DriveSearchFilter.unused:
+        return l.driveFilterUnused;
+      case _DriveSearchFilter.local:
+        return l.driveFilterLocal;
+      case _DriveSearchFilter.offloaded:
+        return l.driveFilterOffloaded;
+    }
+  }
 }

@@ -314,6 +314,12 @@ abstract class AppLocalizations {
   /// **'Name'**
   String get spaceDialogNameLabel;
 
+  /// No description provided for @spaceColorDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default (theme accent)'**
+  String get spaceColorDefault;
+
   /// No description provided for @settingsTitle.
   ///
   /// In en, this message translates to:
@@ -3589,6 +3595,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Any date'**
   String get searchFilterDateAny;
+
+  /// No description provided for @searchFilterClearTags.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear tags'**
+  String get searchFilterClearTags;
+
+  /// No description provided for @driveFilterUnused.
+  ///
+  /// In en, this message translates to:
+  /// **'Unused'**
+  String get driveFilterUnused;
+
+  /// No description provided for @driveFilterLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Local'**
+  String get driveFilterLocal;
+
+  /// No description provided for @driveFilterOffloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Offloaded'**
+  String get driveFilterOffloaded;
 
   /// No description provided for @globalSearchTooltip.
   ///

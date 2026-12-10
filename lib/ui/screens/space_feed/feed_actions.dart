@@ -7,6 +7,7 @@ extension _FeedActionsExt on _SpaceFeedScreenState {
       context,
       initialName: _space.name,
       initialIcon: _space.icon,
+      initialColorHex: _space.colorHex,
       title: l.spaceDialogEditTitle,
       confirmLabel: l.commonSave,
     );
@@ -15,6 +16,7 @@ extension _FeedActionsExt on _SpaceFeedScreenState {
       widget.space.id,
       name: result.name,
       icon: result.icon,
+      colorHex: result.colorHex,
     );
   }
 

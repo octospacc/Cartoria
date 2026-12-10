@@ -370,8 +370,12 @@ class VaultStore extends ChangeNotifier {
 
   // ── Spaces ─────────────────────────────────────────────────────────────
 
-  Future<Space> createSpace({required String name, String icon = '📓'}) async {
-    final space = await _spaces.create(name: name, icon: icon);
+  Future<Space> createSpace({
+    required String name,
+    String icon = '📓',
+    String? colorHex,
+  }) async {
+    final space = await _spaces.create(name: name, icon: icon, colorHex: colorHex);
     _spaceCache.insert(0, space);
     _postCache[space.id] = [];
     _fileCache[space.id] = [];
@@ -393,10 +397,16 @@ class VaultStore extends ChangeNotifier {
     return space;
   }
 
-  Future<void> updateSpace(String spaceId,
-      {required String name, required String icon}) async {
-    final updated =
-        await _spaces.update(spaceId: spaceId, name: name, icon: icon);
+  Future<void> updateSpace(
+    String spaceId, {
+    required String name,
+    required String icon,
+    String? colorHex,
+  }) async {
+    final updated = await _spaces.update(
+      spaceId: spaceId,
+      name: name, icon: icon,
+      colorHex: colorHex);
     final idx = _spaceCache.indexWhere((s) => s.id == spaceId);
     if (idx >= 0) _spaceCache[idx] = updated;
     notifyListeners();

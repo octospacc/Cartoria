@@ -19,6 +19,7 @@ import '../../util/html_utils.dart';
 import '../../util/mime.dart';
 import '../../util/post_serialization.dart';
 import '../../util/search_filter.dart';
+import '../../util/editor_colors.dart';
 import '../../data/sync/sync_config.dart';
 import '../../util/search_filter_matcher.dart';
 import '../bookmark_import_helpers.dart';
@@ -170,7 +171,20 @@ class _SpaceFeedScreenState extends State<SpaceFeedScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return EscapeBack(
+    final theme = Theme.of(context);
+    final baseTheme = _space.colorHex != null
+        ? theme.copyWith(
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: parseColor(_space.colorHex!) ??
+                  theme.colorScheme.primary,
+              brightness: theme.brightness,
+            ),
+          )
+        : theme;
+
+    return Theme(
+      data: baseTheme,
+      child: EscapeBack(
         child: withClipboardPasteListener(
             onFiles: _onPastedFiles,
             child: AnimatedBuilder(
@@ -253,7 +267,7 @@ class _SpaceFeedScreenState extends State<SpaceFeedScreen> {
                   ),
                 );
               },
-            )));
+            ))));
   }
 
   /// True if focus is anywhere inside the inline composer.

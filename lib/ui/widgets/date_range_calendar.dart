@@ -355,7 +355,7 @@ class _MonthBlock extends StatelessWidget {
           (bandLastCol + 1) * cellW - (endInRow ? cellW / 2 : 0);
       final bandWidth = rightEdge - leftEdge;
       if (bandWidth > 0.5) {
-        final bandHeight = cellW * 0.68;
+        final bandHeight = cellW * 0.78;
         content = Stack(
           children: [
             Positioned(
@@ -366,8 +366,12 @@ class _MonthBlock extends StatelessWidget {
               child: Container(
                 decoration: BoxDecoration(
                   color: theme.colorScheme.primaryContainer,
-                  borderRadius:
-                      BorderRadius.circular(bandHeight / 2),
+                  borderRadius: BorderRadius.circular(bandHeight / 2),
+                  border: Border.all(
+                    color: theme.colorScheme.primary
+                        .withValues(alpha: 0.35),
+                    width: 1,
+                  ),
                 ),
               ),
             ),

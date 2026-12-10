@@ -13,6 +13,7 @@ import '../space_actions.dart';
 import '../space_dialogs.dart';
 import '../widgets/space_stats_dialog.dart';
 import '../widgets/app_footer.dart';
+import '../../util/editor_colors.dart';
 import 'activity_screen.dart';
 import 'global_search_screen.dart';
 import 'hooks_list.dart';
@@ -89,12 +90,14 @@ class SpaceListScreen extends StatelessWidget {
                 ? const _EmptyState()
                 : ListView.separated(
                     itemCount: store.spaces.length,
-                    separatorBuilder: (_, __) =>
-                        const Divider(height: 1),
+                    separatorBuilder: (_, __) => const Divider(height: 1),
                     itemBuilder: (context, i) {
                       final space = store.spaces[i];
                       return ListTile(
                         leading: CircleAvatar(
+                          backgroundColor: space.colorHex != null
+                              ? parseColor(space.colorHex!)
+                              : null,
                           child: Text(space.icon,
                               style: const TextStyle(fontSize: 20)),
                         ),
@@ -110,29 +113,25 @@ class SpaceListScreen extends StatelessWidget {
                             if (v == 'export') {
                               exportSpaceZip(context, store, space);
                             }
-                            if (v == 'delete')
-                              _confirmDelete(context, space);
+                            if (v == 'delete') _confirmDelete(context, space);
                           },
                           itemBuilder: (_) => [
                             PopupMenuItem(
                                 value: 'stats',
                                 child: Text(l.spacesStatistics)),
                             PopupMenuItem(
-                                value: 'edit',
-                                child: Text(l.spacesEdit)),
+                                value: 'edit', child: Text(l.spacesEdit)),
                             PopupMenuItem(
-                                value: 'export',
-                                child: Text(l.spacesExport)),
+                                value: 'export', child: Text(l.spacesExport)),
                             PopupMenuItem(
-                                value: 'delete',
-                                child: Text(l.spacesDelete)),
+                                value: 'delete', child: Text(l.spacesDelete)),
                           ],
                         ),
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => SpaceFeedScreen(
-                                store: store, space: space),
+                            builder: (_) =>
+                                SpaceFeedScreen(store: store, space: space),
                           ),
                         ),
                         onLongPress: () => _confirmDelete(context, space),
@@ -162,7 +161,11 @@ class SpaceListScreen extends StatelessWidget {
       confirmLabel: l.commonCreate,
     );
     if (result != null) {
-      await store.createSpace(name: result.name, icon: result.icon);
+      await store.createSpace(
+        name: result.name,
+        icon: result.icon,
+        colorHex: result.colorHex,
+      );
     }
   }
 
@@ -172,6 +175,7 @@ class SpaceListScreen extends StatelessWidget {
       context,
       initialName: space.name,
       initialIcon: space.icon,
+      initialColorHex: space.colorHex,
       title: l.spaceDialogEditTitle,
       confirmLabel: l.commonSave,
     );
@@ -180,6 +184,7 @@ class SpaceListScreen extends StatelessWidget {
       space.id,
       name: result.name,
       icon: result.icon,
+      colorHex: result.colorHex,
     );
   }
 
@@ -353,8 +358,7 @@ class SpaceListScreen extends StatelessWidget {
 
   // ── Subtitle ───────────────────────────────────────────────────────────
 
-  String _subtitleFor(
-      BuildContext context, VaultStore store, Space space) {
+  String _subtitleFor(BuildContext context, VaultStore store, Space space) {
     final l = context.l10n;
     final posts = store.postsForSpace(space.id);
     final files = store.filesForSpace(space.id);
@@ -397,8 +401,7 @@ class _EmptyState extends StatelessWidget {
             Icon(
               Icons.inbox_outlined,
               size: 64,
-              color: theme.colorScheme.onSurfaceVariant
-                  .withValues(alpha: 0.5),
+              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
             ),
             const SizedBox(height: 16),
             Text(l.spacesEmpty, style: theme.textTheme.titleMedium),

@@ -57,6 +57,41 @@ class _RichTextEditorState extends State<RichTextEditor> {
               child: _buildEditor(),
             ),
     );
+    children.add(
+      ListenableBuilder(
+        listenable: widget.controller,
+        builder: (context, _) {
+          final attrs = widget.controller.getSelectionStyle().attributes;
+          final codeAttr = attrs['code-block'];
+          if (codeAttr == null) return const SizedBox.shrink();
+          final v = codeAttr.value;
+          final lang = v is String && v.isNotEmpty ? v : 'plain';
+          return Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  'Code: $lang',
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 10,
+                    color:
+                        Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: widget.expands ? MainAxisSize.max : MainAxisSize.min,
